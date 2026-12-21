@@ -1,0 +1,30 @@
+name: yt-channel-chapter-crawler
+version: 1.0.0
+description: APM project for yt-channel-chapter-crawler
+# Which agent platforms to deploy to.
+# Resolution order: --target flag > this field > 'apm config set target'
+# > auto-detect from filesystem.
+# Accepted values: agent-skills, antigravity, claude, codex, copilot, cursor, gemini, grok-bot, grok-build, hermes, kiro, opencode, pi, windsurf
+targets:
+  - agent-skills
+dependencies:
+  apm:
+    - git: mattpocock/skills
+      skills:
+        - domain-modeling
+        - grill-with-docs
+        - grilling
+    - git: JuliusBrussee/caveman
+      skills:
+        - caveman
+        - ultracave
+    - git: DietrichGebert/ponytail
+      skills:
+        - ponytail
+        - ponytail-audit
+        - ponytail-debt
+        - ponytail-help
+        - ponytail-review
+  mcp: []
+includes: auto
+scripts: {}

@@ -3,13 +3,18 @@ yt.secret
 # IDE
 .idea/
 .venv/
+.vscode/
 
 dataset.json
 
 # Test
 **/*.egg-info/*
 **/.coverage
+**/__pycache__
 
 # Build
 *.tar.gz
 *.whl
+
+# APM dependencies
+apm_modules/

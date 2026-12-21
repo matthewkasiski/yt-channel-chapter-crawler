@@ -1,29 +1,30 @@
-.PHONY: install install-dev test format lint clean uninstall coverage
+SHELL := /bin/bash
+
+.PHONY: install install-dev test format lint build clean uninstall coverage
 
 install:
-	pip install -e .
+	uv sync
 
 install-dev:
-	pip install -e ".[dev]"
+	uv sync --extra dev
 
 format:
-	black src tests
+	uv run black src tests
 
 lint:
-	black --check src tests
-	ruff check src tests
+	uv run black --check src tests
+	uv run ruff check src tests
 
 coverage:
-	pytest --cov=src --cov-report=term-missing --cov-fail-under=80
+	uv run pytest --cov=src --cov-report=term-missing --cov-fail-under=80
 
-test: install-dev format lint coverage
+test: install-dev lint coverage
 
 build:
-	pip install build
-	python -m build
+	uv build
 
 uninstall:
-	pip uninstall -y yt-ccc
+	uv pip uninstall yt-ccc
 
-clean: uninstall
-	rm -rf build dist src/*.egg-info .pytest_cache .ruff_cache .mypy_cache __pycache__ src/**/__pycache__ tests/**/__pycache__ tests/__pycache__ .coverage
+clean:
+	rm -rf ./.venv build dist src/*.egg-info .pytest_cache .ruff_cache .mypy_cache __pycache__ src/**/__pycache__ tests/**/__pycache__ tests/__pycache__ .coverage dataset.json apm_modules

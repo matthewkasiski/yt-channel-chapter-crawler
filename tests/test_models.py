@@ -1,6 +1,6 @@
 import pytest
 
-from yt_ccc.models import ChapterEntry, Timestamp
+from yt_ccc.models import Channel, ChapterEntry, Timestamp, Video
 
 
 @pytest.mark.parametrize(
@@ -72,91 +72,95 @@ def test_timestamp_is_immutable() -> None:
         timestamp.hours = 4  # type: ignore[misc]
 
 
-def test_chapter_entry_accepts_optional_source_line() -> None:
-    entry = ChapterEntry(
+def test_channel_holds_metadata() -> None:
+    channel = Channel(title="Example channel", uploads_playlist_id="UPLOADS")
+
+    assert channel.title == "Example channel"
+    assert channel.uploads_playlist_id == "UPLOADS"
+
+
+def test_channel_is_immutable() -> None:
+    channel = Channel(title="Example channel", uploads_playlist_id="UPLOADS")
+
+    with pytest.raises(AttributeError):
+        channel.title = "different-title"  # type: ignore[misc]
+
+
+def test_video_holds_api_fields() -> None:
+    video = Video(
         video_id="abc123",
-        video_title="Example video",
-        timestamp=Timestamp(hours=0, minutes=1, seconds=23),
-        text="Introduction",
+        title="Example video",
+        description="00:01 intro",
     )
 
-    assert entry.source_line is None
+    assert video.video_id == "abc123"
+    assert video.title == "Example video"
+    assert video.description == "00:01 intro"
+
+
+def test_video_is_immutable() -> None:
+    video = Video(
+        video_id="abc123",
+        title="Example video",
+        description="00:01 intro",
+    )
+
+    with pytest.raises(AttributeError):
+        video.video_id = "different-id"  # type: ignore[misc]
 
 
 def test_chapter_entry_rejects_empty_video_id() -> None:
     with pytest.raises(ValueError, match="video_id must not be empty"):
         ChapterEntry(
             video_id="",
-            video_title="Example video",
             timestamp=Timestamp(hours=0, minutes=0, seconds=0),
             text="Introduction",
         )
 
 
-def test_chapter_entry_rejects_empty_video_title() -> None:
-    with pytest.raises(ValueError, match="video_title must not be empty"):
+def test_chapter_entry_rejects_empty_text() -> None:
+    with pytest.raises(ValueError, match="text must not be empty"):
         ChapterEntry(
             video_id="abc123",
-            video_title="",
             timestamp=Timestamp(hours=0, minutes=0, seconds=0),
-            text="Introduction",
+            text="",
         )
 
 
 def test_chapter_entry_youtube_url_uses_total_seconds() -> None:
     entry = ChapterEntry(
         video_id="abc123",
-        video_title="Example video",
         timestamp=Timestamp(hours=1, minutes=2, seconds=3),
         text="Introduction",
     )
 
-    assert entry.youtube_url == ("https://www.youtube.com/watch?v=abc123&t=3723s")
+    assert entry.youtube_url == "https://www.youtube.com/watch?v=abc123&t=3723s"
 
 
-def test_chapter_entry_serializes_all_fields() -> None:
+def test_chapter_entry_serializes_all_fields_in_canonical_order() -> None:
     entry = ChapterEntry(
         video_id="abc123",
-        video_title="Example video",
         timestamp=Timestamp(hours=1, minutes=2, seconds=3),
         text="Introduction",
-        source_line="01:02:03 Introduction",
     )
 
     assert entry.to_dict() == {
-        "video_id": "abc123",
-        "video_title": "Example video",
-        "hours": 1,
-        "minutes": 2,
-        "seconds": 3,
+        "timestamp": "01:02:03",
+        "total_seconds": 3723,
         "text": "Introduction",
-        "source_line": "01:02:03 Introduction",
+        "youtube_url": "https://www.youtube.com/watch?v=abc123&t=3723s",
     }
-
-
-def test_chapter_entry_serializes_missing_source_line_as_none() -> None:
-    entry = ChapterEntry(
-        video_id="abc123",
-        video_title="Example video",
-        timestamp=Timestamp(hours=0, minutes=0, seconds=0),
-        text="Introduction",
-    )
-
-    assert entry.to_dict() == {
-        "video_id": "abc123",
-        "video_title": "Example video",
-        "hours": 0,
-        "minutes": 0,
-        "seconds": 0,
-        "text": "Introduction",
-        "source_line": None,
-    }
+    assert list(entry.to_dict()) == [
+        "timestamp",
+        "total_seconds",
+        "text",
+        "youtube_url",
+    ]
 
 
 def test_chapter_entry_is_immutable() -> None:
     entry = ChapterEntry(
         video_id="abc123",
-        video_title="Example video",
         timestamp=Timestamp(hours=0, minutes=0, seconds=0),
         text="Introduction",
     )

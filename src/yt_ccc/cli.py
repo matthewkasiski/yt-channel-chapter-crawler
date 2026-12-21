@@ -3,11 +3,7 @@ import logging
 import os
 
 from .crawler import run
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+from .youtube_api import YouTubeAPIError
 
 logger = logging.getLogger(__name__)
 
@@ -38,13 +34,22 @@ def build_parser():
 
 
 def cli():
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
     args = build_parser().parse_args()
 
     if not args.yt_api_key:
         logger.error("No API key (-a) provided")
         raise SystemExit(1)
 
-    run(args.yt_channel_id, args.yt_api_key, args.output_file)
+    try:
+        run(args.yt_channel_id, args.yt_api_key, args.output_file)
+    except YouTubeAPIError as exc:
+        logger.error("%s", exc)
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

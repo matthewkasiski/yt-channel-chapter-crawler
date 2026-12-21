@@ -1,3 +1,6 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.black]
 line-length = 88
 target-version = ["py314"]
@@ -7,6 +10,7 @@ exclude = '''
   | \.venv
   | build
   | dist
+  | apm_modules
 )/
 '''
 

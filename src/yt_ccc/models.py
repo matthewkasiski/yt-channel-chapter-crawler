@@ -1,4 +1,4 @@
-"""Canonical data models for YouTube chapter entries."""
+"""Canonical data models for channels, videos, and chapter entries."""
 
 from dataclasses import dataclass
 
@@ -44,20 +44,35 @@ class Timestamp:
 
 
 @dataclass(frozen=True)
+class Channel:
+    """Channel metadata needed to crawl a channel's uploads."""
+
+    title: str
+    uploads_playlist_id: str
+
+
+@dataclass(frozen=True)
+class Video:
+    """A video in a channel, as listed by the YouTube Data API."""
+
+    video_id: str
+    title: str
+    description: str
+
+
+@dataclass(frozen=True)
 class ChapterEntry:
     """A timestamped line extracted from a video's description."""
 
     video_id: str
-    video_title: str
     timestamp: Timestamp
     text: str
-    source_line: str | None = None
 
     def __post_init__(self) -> None:
         if not self.video_id:
             raise ValueError("video_id must not be empty")
-        if not self.video_title:
-            raise ValueError("video_title must not be empty")
+        if not self.text:
+            raise ValueError("text must not be empty")
 
     @property
     def youtube_url(self) -> str:
@@ -67,15 +82,11 @@ class ChapterEntry:
             f"&t={self.timestamp.total_seconds}s"
         )
 
-    # TODO: Add and test `"video_url": self.youtube_url`
-    def to_dict(self) -> dict[str, str | int | None]:
+    def to_dict(self) -> dict[str, str | int]:
         """Serialize the entry to a JSON-compatible dictionary."""
         return {
-            "video_id": self.video_id,
-            "video_title": self.video_title,
+            "timestamp": str(self.timestamp),
+            "total_seconds": self.timestamp.total_seconds,
             "text": self.text,
-            "hours": self.timestamp.hours,
-            "minutes": self.timestamp.minutes,
-            "seconds": self.timestamp.seconds,
-            "source_line": self.source_line,
+            "youtube_url": self.youtube_url,
         }
