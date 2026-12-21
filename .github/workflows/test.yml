@@ -18,5 +18,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      - name: Install make
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends make
+          rm -rf /var/lib/apt/lists/*
+
       - name: Run tests
         run: make test
