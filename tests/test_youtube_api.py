@@ -8,6 +8,7 @@ from yt_ccc.youtube_api import (
     RETRY_BACKOFF_SECONDS,
     YouTubeAPIError,
     get_channel,
+    get_video_durations,
     get_videos_in_channel,
 )
 
@@ -245,6 +246,70 @@ def test_get_channel_raises_when_channel_is_missing():
         pytest.raises(YouTubeAPIError),
     ):
         get_channel("api123", "channel123")
+
+
+def test_get_video_durations_parses_iso_durations():
+    response = {
+        "items": [
+            {
+                "id": "vid1",
+                "contentDetails": {"duration": "PT1M2S"},
+            },
+            {
+                "id": "vid2",
+                "contentDetails": {"duration": "PT1H1M1S"},
+            },
+            {
+                "id": "vid3",
+                "contentDetails": {"duration": "PT45S"},
+            },
+            {
+                "id": "vid4",
+                "contentDetails": {"duration": "P0D"},
+            },
+            {
+                "id": "vid5",
+                "contentDetails": {"duration": "PT"},
+            },
+        ]
+    }
+
+    with patch("yt_ccc.youtube_api._get", return_value=response):
+        durations = get_video_durations(
+            "api123", ["vid1", "vid2", "vid3", "vid4", "vid5"]
+        )
+
+    assert durations == {
+        "vid1": 62,
+        "vid2": 3661,
+        "vid3": 45,
+        "vid4": None,
+        "vid5": None,
+    }
+
+
+def test_get_video_durations_batches_by_50_ids():
+    video_ids = [f"vid{index}" for index in range(120)]
+
+    with patch("yt_ccc.youtube_api._get", return_value={"items": []}) as mock_get:
+        durations = get_video_durations("api123", video_ids)
+
+    assert durations == {}
+    assert mock_get.call_count == 3
+    batches = [call.args[1]["id"].split(",") for call in mock_get.call_args_list]
+    assert [len(batch) for batch in batches] == [50, 50, 20]
+    for call in mock_get.call_args_list:
+        assert call.args[1]["part"] == "contentDetails"
+
+
+def test_get_video_durations_raises_on_malformed_item():
+    response = {"items": [{"id": "vid1", "contentDetails": {}}]}
+
+    with (
+        patch("yt_ccc.youtube_api._get", return_value=response),
+        pytest.raises(YouTubeAPIError, match="Could not parse video duration"),
+    ):
+        get_video_durations("api123", ["vid1"])
 
 
 def test_get_videos_in_channel_raises_on_malformed_item():

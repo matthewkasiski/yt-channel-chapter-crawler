@@ -3,7 +3,14 @@ from unittest.mock import mock_open, patch
 
 import pytest
 
-from yt_ccc.crawler import EmptyDatasetError, parse_timestamp, run
+from yt_ccc.crawler import (
+    DEFAULT_SHORTS_MAX_SECONDS,
+    SHORTS_MAX_SECONDS_ENV,
+    EmptyDatasetError,
+    _get_shorts_max_seconds,
+    parse_timestamp,
+    run,
+)
 from yt_ccc.models import Channel, Timestamp, Video
 
 
@@ -215,6 +222,122 @@ def test_run_warns_and_omits_videos_without_chapter_entries():
     data = json.loads(written)
 
     assert [video["video_id"] for video in data[0]["videos"]] == ["vid2"]
+
+
+def test_shorts_max_seconds_defaults_to_180():
+    with patch("yt_ccc.crawler.os.getenv", return_value=None):
+        assert _get_shorts_max_seconds() == DEFAULT_SHORTS_MAX_SECONDS == 180
+
+
+def test_shorts_max_seconds_can_be_overridden_by_environment():
+    with patch("yt_ccc.crawler.os.getenv", return_value="240") as mock_getenv:
+        assert _get_shorts_max_seconds() == 240
+
+    mock_getenv.assert_called_once_with(SHORTS_MAX_SECONDS_ENV)
+
+
+@pytest.mark.parametrize("value", ["", "  ", "0", "-5", "abc"])
+def test_shorts_max_seconds_falls_back_when_value_is_invalid(value):
+    with (
+        patch("yt_ccc.crawler.os.getenv", return_value=value),
+        patch("yt_ccc.crawler.logger.warning") as mock_warning,
+    ):
+        assert _get_shorts_max_seconds() == DEFAULT_SHORTS_MAX_SECONDS
+
+    if value.strip():
+        mock_warning.assert_called_once()
+    else:
+        mock_warning.assert_not_called()
+
+
+def test_run_skip_shorts_skips_videos_at_or_under_limit():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="short1", title="Short One", description="no timestamps"),
+        Video(video_id="long1", title="Long One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch(
+            "yt_ccc.crawler.get_video_durations",
+            return_value={"short1": 180, "long1": 181},
+        ) as mock_durations,
+        patch("yt_ccc.crawler.os.getenv", return_value=None),
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(["channel123"], "api123", "out.json", skip_shorts=True)
+
+    mock_durations.assert_called_once_with("api123", ["short1", "long1"])
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+    assert [video["video_id"] for video in data[0]["videos"]] == ["long1"]
+
+
+def test_run_processes_video_when_duration_is_unknown():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="live1", title="Live One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.get_video_durations", return_value={"live1": None}),
+        patch("yt_ccc.crawler.os.getenv", return_value=None),
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(["channel123"], "api123", "out.json", skip_shorts=True)
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+    assert [video["video_id"] for video in data[0]["videos"]] == ["live1"]
+
+
+def test_run_skip_shorts_uses_environment_limit():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.get_video_durations", return_value={"vid1": 240}),
+        patch("yt_ccc.crawler.os.getenv", return_value="200"),
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(["channel123"], "api123", "out.json", skip_shorts=True)
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+    assert [video["video_id"] for video in data[0]["videos"]] == ["vid1"]
+
+
+def test_run_skip_shorts_does_not_fetch_durations_when_disabled():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.get_video_durations") as mock_durations,
+        patch("builtins.open", mock_open()),
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(["channel123"], "api123", "out.json")
+
+    mock_durations.assert_not_called()
 
 
 def test_run_omits_channel_when_no_videos_have_chapter_entries():

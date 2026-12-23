@@ -1,3 +1,4 @@
+import re
 import time
 
 import requests
@@ -8,6 +9,10 @@ API_URL = "https://www.googleapis.com/youtube/v3"
 RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = 1.0
+VIDEOS_PER_BATCH = 50
+DURATION_PATTERN = re.compile(
+    r"^PT(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?$"
+)
 
 _session = requests.Session()
 
@@ -71,6 +76,40 @@ def get_channel(api_key: str, channel_id: str) -> Channel:
         )
     except (KeyError, IndexError) as e:
         raise YouTubeAPIError("Could not resolve channel metadata") from e
+
+
+def _parse_duration_seconds(raw_duration: str) -> int | None:
+    """Convert a YouTube ISO 8601 duration to seconds, or None if unknown."""
+    match = DURATION_PATTERN.match(raw_duration)
+    if match is None:
+        return None
+    hours, minutes, seconds = match.group("hours", "minutes", "seconds")
+    if hours is None and minutes is None and seconds is None:
+        return None
+    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + int(seconds or 0)
+
+
+def get_video_durations(api_key: str, video_ids: list[str]) -> dict[str, int | None]:
+    """Return video durations in seconds for the given video ids."""
+    durations: dict[str, int | None] = {}
+
+    for start in range(0, len(video_ids), VIDEOS_PER_BATCH):
+        batch = video_ids[start : start + VIDEOS_PER_BATCH]
+        data = {
+            "id": ",".join(batch),
+            "part": "contentDetails",
+        }
+        response = _get(f"{API_URL}/videos", data, api_key)
+
+        try:
+            for item in response.get("items", []):
+                video_id = item["id"]
+                raw_duration = item["contentDetails"]["duration"]
+                durations[video_id] = _parse_duration_seconds(raw_duration)
+        except (KeyError, TypeError) as e:
+            raise YouTubeAPIError("Could not parse video duration") from e
+
+    return durations
 
 
 def get_videos_in_channel(api_key: str, playlist_id: str) -> list[Video]:

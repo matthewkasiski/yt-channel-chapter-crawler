@@ -37,6 +37,11 @@ def build_parser():
         help="Write an empty dataset when no chapter entries are found",
     )
     parser.add_argument(
+        "--skip-shorts",
+        action="store_true",
+        help="Skip videos with a duration of 180 seconds or less (Shorts); set YT_CRAWL_SHORTS_MAX_SECONDS to change the limit",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=importlib.metadata.version("yt-ccc"),
@@ -62,6 +67,7 @@ def cli():
             args.yt_api_key,
             args.output_file,
             allow_empty=args.allow_empty,
+            skip_shorts=args.skip_shorts,
         )
     except (YouTubeAPIError, EmptyDatasetError, OSError) as exc:
         logger.error("%s", exc)
