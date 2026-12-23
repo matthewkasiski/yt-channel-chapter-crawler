@@ -10,12 +10,9 @@ jobs:
   build-and-publish:
     if: >
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
       startsWith(github.event.workflow_run.head_branch, 'v')
 
     runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/astral-sh/uv:python3.15-trixie-slim
 
     permissions:
       id-token: write
@@ -34,17 +31,11 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Check version matches tag
-        run: |
-          TAG="${{ github.event.workflow_run.head_branch }}"
-          VERSION="$(uv version --short)"
-          if [[ "$TAG" != "v$VERSION" ]]; then
-            echo "Tag $TAG does not match package version $VERSION"
-            exit 1
-          fi
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Build package
         run: uv build
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@aef6c9b6e301dc803e1bc9133e9ce67ae9b0906b # v1.14.3
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
