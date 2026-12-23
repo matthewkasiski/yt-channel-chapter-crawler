@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import os
@@ -80,11 +81,16 @@ def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
 
 
 def _write_json_atomic(output_file: str, data: object) -> None:
-    dataset_json = json.dumps(data, separators=(",", ":"))
+    dataset_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     temp_file = f"{output_file}.tmp"
-    with open(temp_file, "w", encoding="utf-8") as dataset_file:
-        dataset_file.write(dataset_json)
-    os.replace(temp_file, output_file)
+    try:
+        with open(temp_file, "w", encoding="utf-8") as dataset_file:
+            dataset_file.write(dataset_json)
+        os.replace(temp_file, output_file)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(temp_file)
+        raise
 
 
 def run(

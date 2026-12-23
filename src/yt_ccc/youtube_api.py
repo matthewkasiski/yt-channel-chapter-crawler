@@ -20,6 +20,16 @@ def _redact(message: str, api_key: str) -> str:
     return message.replace(api_key, "***") if api_key else message
 
 
+def _retry_delay(response, attempt: int) -> float:
+    retry_after = response.headers.get("Retry-After")
+    if retry_after:
+        try:
+            return max(0.0, float(retry_after))
+        except ValueError:
+            pass
+    return RETRY_BACKOFF_SECONDS * attempt
+
+
 def _get(url, params, api_key):
     headers = {"x-goog-api-key": api_key}
 
@@ -30,7 +40,7 @@ def _get(url, params, api_key):
                 response.status_code in RETRYABLE_STATUS_CODES
                 and attempt < MAX_ATTEMPTS
             ):
-                time.sleep(RETRY_BACKOFF_SECONDS * attempt)
+                time.sleep(_retry_delay(response, attempt))
                 continue
             response.raise_for_status()
             return response.json()

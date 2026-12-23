@@ -63,7 +63,7 @@ def cli():
             args.output_file,
             allow_empty=args.allow_empty,
         )
-    except (YouTubeAPIError, EmptyDatasetError) as exc:
+    except (YouTubeAPIError, EmptyDatasetError, OSError) as exc:
         logger.error("%s", exc)
         raise SystemExit(1) from exc
 

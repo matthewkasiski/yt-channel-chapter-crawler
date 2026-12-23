@@ -295,6 +295,44 @@ def test_run_writes_minified_json():
     assert written == json.dumps(json.loads(written), separators=(",", ":"))
 
 
+def test_run_writes_non_ascii_text_unchanged():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Café", description="00:01 café intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace"),
+    ):
+        run(["channel123"], "api123", "out.json")
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+
+    assert "café intro" in written
+
+
+def test_run_removes_temp_file_when_replace_fails():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("builtins.open", mock_open()),
+        patch("yt_ccc.crawler.os.replace", side_effect=OSError("disk full")),
+        patch("yt_ccc.crawler.os.remove") as mock_remove,
+        pytest.raises(OSError),
+    ):
+        run(["channel123"], "api123", "out.json")
+
+    mock_remove.assert_called_once_with("out.json.tmp")
+
+
 def test_run_replaces_output_file_atomically():
     channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
     videos = [

@@ -4,7 +4,12 @@ import pytest
 import requests
 
 from yt_ccc.models import Channel, Video
-from yt_ccc.youtube_api import YouTubeAPIError, get_channel, get_videos_in_channel
+from yt_ccc.youtube_api import (
+    RETRY_BACKOFF_SECONDS,
+    YouTubeAPIError,
+    get_channel,
+    get_videos_in_channel,
+)
 
 
 def test_get_channel():
@@ -117,6 +122,9 @@ def test_get_channel_retries_server_error():
     class ErrorResponse:
         status_code = 503
 
+        def __init__(self):
+            self.headers = {}
+
         def raise_for_status(self):
             raise requests.HTTPError("503 Server Error")
 
@@ -149,6 +157,86 @@ def test_get_channel_retries_server_error():
 
     assert channel.title == "Example channel"
     assert mock_get.call_count == 2
+
+
+def test_get_channel_uses_retry_after_header():
+    class ErrorResponse:
+        status_code = 503
+
+        def __init__(self):
+            self.headers = {"Retry-After": "7"}
+
+        def raise_for_status(self):
+            raise requests.HTTPError("503 Server Error")
+
+    class OkResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "items": [
+                    {
+                        "snippet": {"title": "Example channel"},
+                        "contentDetails": {
+                            "relatedPlaylists": {"uploads": "UPLOADS_PLAYLIST_ID"}
+                        },
+                    }
+                ]
+            }
+
+    with (
+        patch(
+            "yt_ccc.youtube_api._session.get",
+            side_effect=[ErrorResponse(), OkResponse()],
+        ),
+        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+    ):
+        get_channel("api123", "channel123")
+
+    mock_sleep.assert_called_once_with(7.0)
+
+
+def test_get_channel_falls_back_when_retry_after_is_not_a_number():
+    class ErrorResponse:
+        status_code = 429
+
+        def __init__(self):
+            self.headers = {"Retry-After": "soon"}
+
+        def raise_for_status(self):
+            raise requests.HTTPError("429 Too Many Requests")
+
+    class OkResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "items": [
+                    {
+                        "snippet": {"title": "Example channel"},
+                        "contentDetails": {
+                            "relatedPlaylists": {"uploads": "UPLOADS_PLAYLIST_ID"}
+                        },
+                    }
+                ]
+            }
+
+    with (
+        patch(
+            "yt_ccc.youtube_api._session.get",
+            side_effect=[ErrorResponse(), OkResponse()],
+        ),
+        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+    ):
+        get_channel("api123", "channel123")
+
+    mock_sleep.assert_called_once_with(RETRY_BACKOFF_SECONDS)
 
 
 def test_get_channel_raises_when_channel_is_missing():

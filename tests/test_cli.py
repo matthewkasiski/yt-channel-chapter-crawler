@@ -123,6 +123,18 @@ def test_cli_exits_when_youtube_api_fails():
     assert exc.value.code == 1
 
 
+def test_cli_exits_when_output_write_fails():
+    with (
+        patch("yt_ccc.cli.run", side_effect=OSError("disk full")),
+        patch("yt_ccc.cli.os.getenv", return_value="api123"),
+        patch("sys.argv", ["prog", "-c", "channel123"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        cli()
+
+    assert exc.value.code == 1
+
+
 def test_cli_exits_when_no_chapter_entries_found():
     with (
         patch("yt_ccc.cli.run", side_effect=EmptyDatasetError("empty")),
