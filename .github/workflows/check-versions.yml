@@ -1,0 +1,32 @@
+name: Check versions
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*.*.*"
+  pull_request:
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check versions match
+        run: |
+          PYPROJECT_VERSION="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)"
+          APM_VERSION="$(sed -n 's/^version: \(.*\)$/\1/p' apm.yml | head -n 1)"
+          TEST_VERSION="$(grep -oE 'out\.strip\(\) == "[0-9]+\.[0-9]+\.[0-9]+"' tests/test_cli.py | head -n 1 | sed -E 's/.*"(.*)"/\1/')"
+
+          echo "pyproject.toml: $PYPROJECT_VERSION"
+          echo "apm.yml: $APM_VERSION"
+          echo "tests/test_cli.py: $TEST_VERSION"
+
+          if [[ -z "$PYPROJECT_VERSION" || "$PYPROJECT_VERSION" != "$APM_VERSION" || "$PYPROJECT_VERSION" != "$TEST_VERSION" ]]; then
+            echo "Version mismatch. Update pyproject.toml, apm.yml, and tests/test_cli.py to the same version."
+            exit 1
+          fi
