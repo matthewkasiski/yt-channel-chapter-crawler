@@ -32,12 +32,123 @@ def test_get_channel():
 def test_get_channel_raises_when_request_fails():
     with (
         patch(
-            "yt_ccc.youtube_api.requests.get",
+            "yt_ccc.youtube_api._session.get",
             side_effect=requests.ConnectionError("connection lost"),
         ),
+        patch("yt_ccc.youtube_api.time.sleep"),
         pytest.raises(YouTubeAPIError, match="YouTube API request failed"),
     ):
         get_channel("api123", "channel123")
+
+
+def test_get_channel_redacts_api_key_from_error():
+    class FailingResponse:
+        status_code = 400
+
+        def raise_for_status(self):
+            raise requests.HTTPError(
+                "400 Client Error for url: https://example.com?key=api123"
+            )
+
+    with (
+        patch("yt_ccc.youtube_api._session.get", return_value=FailingResponse()),
+        pytest.raises(YouTubeAPIError) as exc_info,
+    ):
+        get_channel("api123", "channel123")
+
+    assert "api123" not in str(exc_info.value)
+
+
+def test_get_channel_sends_api_key_in_header():
+    class OkResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"items": []}
+
+    with (
+        patch("yt_ccc.youtube_api._session.get", return_value=OkResponse()) as mock_get,
+        pytest.raises(YouTubeAPIError),
+    ):
+        get_channel("api123", "channel123")
+
+    kwargs = mock_get.call_args.kwargs
+    assert kwargs["headers"] == {"x-goog-api-key": "api123"}
+    assert "key" not in kwargs["params"]
+
+
+def test_get_channel_retries_connection_error():
+    class OkResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "items": [
+                    {
+                        "snippet": {"title": "Example channel"},
+                        "contentDetails": {
+                            "relatedPlaylists": {"uploads": "UPLOADS_PLAYLIST_ID"}
+                        },
+                    }
+                ]
+            }
+
+    with (
+        patch(
+            "yt_ccc.youtube_api._session.get",
+            side_effect=[requests.ConnectionError("connection lost"), OkResponse()],
+        ) as mock_get,
+        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+    ):
+        channel = get_channel("api123", "channel123")
+
+    assert channel.title == "Example channel"
+    assert mock_get.call_count == 2
+    mock_sleep.assert_called_once()
+
+
+def test_get_channel_retries_server_error():
+    class ErrorResponse:
+        status_code = 503
+
+        def raise_for_status(self):
+            raise requests.HTTPError("503 Server Error")
+
+    class OkResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "items": [
+                    {
+                        "snippet": {"title": "Example channel"},
+                        "contentDetails": {
+                            "relatedPlaylists": {"uploads": "UPLOADS_PLAYLIST_ID"}
+                        },
+                    }
+                ]
+            }
+
+    with (
+        patch(
+            "yt_ccc.youtube_api._session.get",
+            side_effect=[ErrorResponse(), OkResponse()],
+        ) as mock_get,
+        patch("yt_ccc.youtube_api.time.sleep"),
+    ):
+        channel = get_channel("api123", "channel123")
+
+    assert channel.title == "Example channel"
+    assert mock_get.call_count == 2
 
 
 def test_get_channel_raises_when_channel_is_missing():

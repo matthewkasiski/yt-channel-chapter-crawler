@@ -3,7 +3,7 @@ import logging
 import os
 import re
 
-from .models import ChapterEntry, Timestamp
+from .models import ChapterEntry, Timestamp, Video
 from .youtube_api import get_channel, get_videos_in_channel
 
 logger = logging.getLogger(__name__)
@@ -11,6 +11,10 @@ logger = logging.getLogger(__name__)
 TIMESTAMP_PATTERN = re.compile(
     r"^\s*(?P<timestamp>\d+:\d{2}(?::\d{2})?)(?:\.\d+)?(?=\s|$|[-–—|,]|:(?!\d))"
 )
+
+
+class EmptyDatasetError(RuntimeError):
+    pass
 
 
 def parse_timestamp(line: str) -> tuple[Timestamp, str] | None:
@@ -29,7 +33,7 @@ def parse_timestamp(line: str) -> tuple[Timestamp, str] | None:
 
     if len(parts) == 2:
         minutes, seconds = parts
-        hours = 0
+        hours, minutes = divmod(minutes, 60)
     else:
         hours, minutes, seconds = parts
 
@@ -46,7 +50,49 @@ def parse_timestamp(line: str) -> tuple[Timestamp, str] | None:
     return timestamp, description
 
 
-def run(channel_ids: list[str], api_key: str, output_file: str) -> None:
+def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
+    chapter_entries: list[ChapterEntry] = []
+
+    for line in video.description.splitlines():
+        parsed = parse_timestamp(line)
+        if parsed is None:
+            logger.debug("Skipped line (no time prefix): %r", line)
+            continue
+
+        timestamp, text = parsed
+        if not text:
+            logger.warning(
+                "Skipping timestamp-only line in video: %r [%s]",
+                video.title,
+                video.video_id,
+            )
+            continue
+
+        chapter_entries.append(
+            ChapterEntry(
+                video_id=video.video_id,
+                timestamp=timestamp,
+                text=text,
+            )
+        )
+
+    return chapter_entries
+
+
+def _write_json_atomic(output_file: str, data: object) -> None:
+    dataset_json = json.dumps(data, separators=(",", ":"))
+    temp_file = f"{output_file}.tmp"
+    with open(temp_file, "w", encoding="utf-8") as dataset_file:
+        dataset_file.write(dataset_json)
+    os.replace(temp_file, output_file)
+
+
+def run(
+    channel_ids: list[str],
+    api_key: str,
+    output_file: str,
+    allow_empty: bool = False,
+) -> None:
     """Collect chapter entries from the videos in the given channels."""
     dataset: list[dict[str, object]] = []
 
@@ -66,30 +112,7 @@ def run(channel_ids: list[str], api_key: str, output_file: str) -> None:
 
         for video in videos:
             logger.info("Processing video: %r", video.title)
-            chapter_entries: list[ChapterEntry] = []
-
-            for line in video.description.splitlines():
-                parsed = parse_timestamp(line)
-                if parsed is None:
-                    logger.debug("Skipped line (no time prefix): %r", line)
-                    continue
-
-                timestamp, text = parsed
-                if not text:
-                    logger.warning(
-                        "Skipping timestamp-only line in video: %r [%s]",
-                        video.title,
-                        video.video_id,
-                    )
-                    continue
-
-                chapter_entries.append(
-                    ChapterEntry(
-                        video_id=video.video_id,
-                        timestamp=timestamp,
-                        text=text,
-                    )
-                )
+            chapter_entries = _extract_chapter_entries(video)
 
             if not chapter_entries:
                 logger.warning(
@@ -116,13 +139,14 @@ def run(channel_ids: list[str], api_key: str, output_file: str) -> None:
                 }
             )
 
-    logger.info("Serializing data to JSON format")
-    dataset_json = json.dumps(dataset, separators=(",", ":"))
+    if not dataset and not allow_empty:
+        raise EmptyDatasetError(
+            "No chapter entries found; existing output file was not changed. "
+            "Pass --allow-empty to write an empty dataset."
+        )
 
+    logger.info("Serializing data to JSON format")
     logger.info("Writing dataset...")
-    temp_file = f"{output_file}.tmp"
-    with open(temp_file, "w", encoding="utf-8") as dataset_file:
-        dataset_file.write(dataset_json)
-    os.replace(temp_file, output_file)
+    _write_json_atomic(output_file, dataset)
 
     logger.info("Dataset written to %s", output_file)

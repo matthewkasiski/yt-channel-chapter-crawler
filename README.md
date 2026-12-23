@@ -17,6 +17,7 @@ uv run yt-ccc -c <channel_id> -a <api_key> -o dataset.json
 - Pass `-c` more than once to crawl several channels.
 - If you omit `-a`, the tool reads the key from the `YT_CRAWL_YT_API_KEY` environment variable.
 - The default output path is `dataset.json`.
+- When no chapter entries are found, the tool keeps the existing output file and exits with an error. Pass `--allow-empty` to write an empty dataset instead.
 
 ## Resources
 

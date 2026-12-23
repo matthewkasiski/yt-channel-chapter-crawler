@@ -10,6 +10,7 @@ jobs:
   build-and-publish:
     if: >
       github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
       startsWith(github.event.workflow_run.head_branch, 'v')
 
     runs-on: ubuntu-latest
@@ -32,6 +33,15 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Check version matches tag
+        run: |
+          TAG="${{ github.event.workflow_run.head_branch }}"
+          VERSION="$(uv version --short)"
+          if [[ "$TAG" != "v$VERSION" ]]; then
+            echo "Tag $TAG does not match package version $VERSION"
+            exit 1
+          fi
 
       - name: Build package
         run: uv build

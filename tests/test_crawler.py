@@ -3,7 +3,7 @@ from unittest.mock import mock_open, patch
 
 import pytest
 
-from yt_ccc.crawler import parse_timestamp, run
+from yt_ccc.crawler import EmptyDatasetError, parse_timestamp, run
 from yt_ccc.models import Channel, Timestamp, Video
 
 
@@ -36,6 +36,11 @@ from yt_ccc.models import Channel, Timestamp, Video
             "00:01 - intro",
             Timestamp(hours=0, minutes=0, seconds=1),
             "intro",
+        ),
+        (
+            "90:00 second half",
+            Timestamp(hours=1, minutes=30, seconds=0),
+            "second half",
         ),
     ],
 )
@@ -222,16 +227,15 @@ def test_run_omits_channel_when_no_videos_have_chapter_entries():
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
         patch("builtins.open", mock_open()) as mock_file,
-        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.os.replace") as mock_replace,
         patch("yt_ccc.crawler.logger.warning") as mock_warning,
+        pytest.raises(EmptyDatasetError),
     ):
         run(["channel123"], "api123", "out.json")
 
     mock_warning.assert_called_once()
-
-    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
-
-    assert json.loads(written) == []
+    mock_file.assert_not_called()
+    mock_replace.assert_not_called()
 
 
 def test_run_skips_timestamp_only_lines():
@@ -309,17 +313,42 @@ def test_run_replaces_output_file_atomically():
     mock_file.assert_called_once_with("out.json.tmp", "w", encoding="utf-8")
 
 
-def test_run_writes_empty_list_when_no_videos_are_found():
+def test_run_writes_empty_list_when_no_videos_are_found_and_allowed():
     channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
 
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=[]),
         patch("builtins.open", mock_open()) as mock_file,
-        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.os.replace") as mock_replace,
     ):
-        run(["channel123"], "api123", "out.json")
+        run(["channel123"], "api123", "out.json", allow_empty=True)
 
     written = "".join(call.args[0] for call in mock_file().write.call_args_list)
 
     assert json.loads(written) == []
+    mock_replace.assert_called_once_with("out.json.tmp", "out.json")
+
+
+def test_run_does_not_write_output_when_a_channel_fails():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+
+    with (
+        patch(
+            "yt_ccc.crawler.get_channel",
+            side_effect=[channel, RuntimeError("later channel failed")],
+        ),
+        patch(
+            "yt_ccc.crawler.get_videos_in_channel",
+            return_value=[
+                Video(video_id="vid1", title="Video One", description="00:01 intro")
+            ],
+        ),
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace") as mock_replace,
+        pytest.raises(RuntimeError),
+    ):
+        run(["channel123", "channel456"], "api123", "out.json")
+
+    mock_file.assert_not_called()
+    mock_replace.assert_not_called()

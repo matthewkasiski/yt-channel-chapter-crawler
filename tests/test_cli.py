@@ -3,6 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from yt_ccc.cli import cli
+from yt_ccc.crawler import EmptyDatasetError
 from yt_ccc.youtube_api import YouTubeAPIError
 
 
@@ -21,6 +22,7 @@ def test_cli_accepts_multiple_channel_ids():
         ["channel123", "channel456"],
         "api123",
         "dataset.json",
+        allow_empty=False,
     )
 
 
@@ -46,6 +48,7 @@ def test_cli_uses_explicit_api_key_and_output_file():
         ["channel123"],
         "api123",
         "out.json",
+        allow_empty=False,
     )
 
 
@@ -61,6 +64,7 @@ def test_cli_uses_environment_api_key():
         ["channel123"],
         "env-api-key",
         "dataset.json",
+        allow_empty=False,
     )
 
 
@@ -77,12 +81,51 @@ def test_cli_exits_when_api_key_is_missing():
     mock_run.assert_not_called()
 
 
+def test_cli_passes_allow_empty_flag():
+    with (
+        patch("yt_ccc.cli.run") as mock_run,
+        patch("yt_ccc.cli.os.getenv", return_value="api123"),
+        patch("sys.argv", ["prog", "-c", "channel123", "--allow-empty"]),
+    ):
+        cli()
+
+    mock_run.assert_called_once_with(
+        ["channel123"],
+        "api123",
+        "dataset.json",
+        allow_empty=True,
+    )
+
+
+def test_cli_prints_version(capsys):
+    with (
+        patch("sys.argv", ["prog", "--version"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        cli()
+
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.strip() == "1.0.0"
+
+
 def test_cli_exits_when_youtube_api_fails():
     with (
         patch(
             "yt_ccc.cli.run",
             side_effect=YouTubeAPIError("YouTube API request failed"),
         ),
+        patch("yt_ccc.cli.os.getenv", return_value="api123"),
+        patch("sys.argv", ["prog", "-c", "channel123"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        cli()
+
+    assert exc.value.code == 1
+
+
+def test_cli_exits_when_no_chapter_entries_found():
+    with (
+        patch("yt_ccc.cli.run", side_effect=EmptyDatasetError("empty")),
         patch("yt_ccc.cli.os.getenv", return_value="api123"),
         patch("sys.argv", ["prog", "-c", "channel123"]),
         pytest.raises(SystemExit) as exc,

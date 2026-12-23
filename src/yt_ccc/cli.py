@@ -1,8 +1,9 @@
 import argparse
+import importlib.metadata
 import logging
 import os
 
-from .crawler import run
+from .crawler import EmptyDatasetError, run
 from .youtube_api import YouTubeAPIError
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,16 @@ def build_parser():
         default="dataset.json",
         help="Output JSON file path",
     )
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="Write an empty dataset when no chapter entries are found",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=importlib.metadata.version("yt-ccc"),
+    )
     return parser
 
 
@@ -46,8 +57,13 @@ def cli():
         raise SystemExit(1)
 
     try:
-        run(args.yt_channel_id, args.yt_api_key, args.output_file)
-    except YouTubeAPIError as exc:
+        run(
+            args.yt_channel_id,
+            args.yt_api_key,
+            args.output_file,
+            allow_empty=args.allow_empty,
+        )
+    except (YouTubeAPIError, EmptyDatasetError) as exc:
         logger.error("%s", exc)
         raise SystemExit(1) from exc
 
