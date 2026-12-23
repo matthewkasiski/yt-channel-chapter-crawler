@@ -217,6 +217,50 @@ def test_run_warns_and_omits_videos_without_chapter_entries():
     assert [video["video_id"] for video in data[0]["videos"]] == ["vid2"]
 
 
+def test_run_keeps_video_without_chapters_when_flag_is_enabled():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="NOHUP", description="no timestamps here"),
+        Video(video_id="vid2", title="Video Two", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(
+            ["channel123"],
+            "api123",
+            "out.json",
+            keep_videos_without_chapters=True,
+        )
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+    assert data[0]["videos"] == [
+        {
+            "video_id": "vid1",
+            "video_title": "NOHUP",
+            "chapter_entries": [],
+        },
+        {
+            "video_id": "vid2",
+            "video_title": "Video Two",
+            "chapter_entries": [
+                {
+                    "timestamp": "00:00:01",
+                    "total_seconds": 1,
+                    "text": "intro",
+                    "youtube_url": "https://www.youtube.com/watch?v=vid2&t=1s",
+                }
+            ],
+        },
+    ]
+
+
 def test_run_omits_channel_when_no_videos_have_chapter_entries():
     channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
     videos = [

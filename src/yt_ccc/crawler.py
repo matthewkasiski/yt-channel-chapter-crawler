@@ -98,6 +98,7 @@ def run(
     api_key: str,
     output_file: str,
     allow_empty: bool = False,
+    keep_videos_without_chapters: bool = False,
 ) -> None:
     """Collect chapter entries from the videos in the given channels."""
     dataset: list[dict[str, object]] = []
@@ -126,7 +127,8 @@ def run(
                     video.title,
                     video.video_id,
                 )
-                continue
+                if not keep_videos_without_chapters:
+                    continue
 
             video_objects.append(
                 {
