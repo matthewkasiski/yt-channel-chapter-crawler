@@ -37,6 +37,11 @@ def build_parser():
         help="Write an empty dataset when no chapter entries are found",
     )
     parser.add_argument(
+        "--fallback-to-yt-dlp",
+        action="store_true",
+        help="Use yt-dlp to get chapters for videos without chapters in the description",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=importlib.metadata.version("yt-ccc"),
@@ -62,6 +67,7 @@ def cli():
             args.yt_api_key,
             args.output_file,
             allow_empty=args.allow_empty,
+            fallback_to_yt_dlp=args.fallback_to_yt_dlp,
         )
     except (YouTubeAPIError, EmptyDatasetError, OSError) as exc:
         logger.error("%s", exc)

@@ -1,10 +1,19 @@
 import json
+import threading
 from unittest.mock import mock_open, patch
 
 import pytest
 
-from yt_ccc.crawler import EmptyDatasetError, parse_timestamp, run
-from yt_ccc.models import Channel, Timestamp, Video
+from yt_ccc.crawler import (
+    DEFAULT_YT_DLP_WORKERS,
+    YT_DLP_WORKERS_ENV,
+    EmptyDatasetError,
+    _get_ytdlp_chapters,
+    _get_ytdlp_workers,
+    parse_timestamp,
+    run,
+)
+from yt_ccc.models import Channel, ChapterEntry, Timestamp, Video
 
 
 @pytest.mark.parametrize(
@@ -215,6 +224,218 @@ def test_run_warns_and_omits_videos_without_chapter_entries():
     data = json.loads(written)
 
     assert [video["video_id"] for video in data[0]["videos"]] == ["vid2"]
+
+
+def test_run_uses_ytdlp_chapters_when_enabled_and_description_has_none():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="no timestamps here"),
+    ]
+    fallback_entries = [
+        ChapterEntry(
+            video_id="vid1",
+            timestamp=Timestamp(hours=0, minutes=1, seconds=2),
+            text="auto chapter",
+        )
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch(
+            "yt_ccc.crawler.get_chapters_with_ytdlp",
+            return_value=fallback_entries,
+        ) as mock_ytdlp,
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(["channel123"], "api123", "out.json", fallback_to_yt_dlp=True)
+
+    mock_ytdlp.assert_called_once_with("vid1")
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+
+    assert data[0]["videos"] == [
+        {
+            "video_id": "vid1",
+            "video_title": "Video One",
+            "chapter_entries": [
+                {
+                    "timestamp": "00:01:02",
+                    "total_seconds": 62,
+                    "text": "auto chapter",
+                    "youtube_url": "https://www.youtube.com/watch?v=vid1&t=62s",
+                }
+            ],
+        }
+    ]
+
+
+def test_run_does_not_use_ytdlp_when_description_has_chapters():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.get_chapters_with_ytdlp") as mock_ytdlp,
+        patch("builtins.open", mock_open()),
+        patch("yt_ccc.crawler.os.replace"),
+    ):
+        run(["channel123"], "api123", "out.json", fallback_to_yt_dlp=True)
+
+    mock_ytdlp.assert_not_called()
+
+
+def test_run_omits_video_when_ytdlp_gets_no_chapters():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="no timestamps here"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.get_chapters_with_ytdlp", return_value=[]),
+        patch("builtins.open", mock_open()),
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning") as mock_warning,
+        pytest.raises(EmptyDatasetError),
+    ):
+        run(["channel123"], "api123", "out.json", fallback_to_yt_dlp=True)
+
+    mock_warning.assert_any_call(
+        "No yt-dlp chapters found for video: %r [%s]",
+        "Video One",
+        "vid1",
+    )
+
+
+def test_run_omits_video_when_ytdlp_fails():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="no timestamps here"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch(
+            "yt_ccc.crawler.get_chapters_with_ytdlp",
+            side_effect=RuntimeError("extract failed"),
+        ),
+        patch("builtins.open", mock_open()),
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning") as mock_warning,
+        pytest.raises(EmptyDatasetError),
+    ):
+        run(["channel123"], "api123", "out.json", fallback_to_yt_dlp=True)
+
+    mock_warning.assert_any_call(
+        "yt-dlp could not get chapters for video: %r [%s]",
+        "Video One",
+        "vid1",
+        exc_info=True,
+    )
+
+
+def test_ytdlp_workers_defaults_to_two():
+    with patch("yt_ccc.crawler.os.getenv", return_value=None):
+        assert _get_ytdlp_workers() == DEFAULT_YT_DLP_WORKERS == 2
+
+
+def test_ytdlp_workers_can_be_overridden_by_environment():
+    with patch("yt_ccc.crawler.os.getenv", return_value="5") as mock_getenv:
+        assert _get_ytdlp_workers() == 5
+
+    mock_getenv.assert_called_once_with(YT_DLP_WORKERS_ENV)
+
+
+@pytest.mark.parametrize("value", ["", "  ", "0", "-1", "abc", "1.5"])
+def test_ytdlp_workers_falls_back_when_value_is_invalid(value):
+    with (
+        patch("yt_ccc.crawler.os.getenv", return_value=value),
+        patch("yt_ccc.crawler.logger.warning") as mock_warning,
+    ):
+        assert _get_ytdlp_workers() == DEFAULT_YT_DLP_WORKERS
+
+    if value.strip():
+        mock_warning.assert_called_once()
+    else:
+        mock_warning.assert_not_called()
+
+
+def test_run_fetches_ytdlp_chapters_in_parallel_and_keeps_video_order():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="no timestamps here"),
+        Video(video_id="vid2", title="Video Two", description="no timestamps here"),
+    ]
+    second_started = threading.Event()
+
+    def fake_get_chapters(video_id):
+        if video_id == "vid1":
+            # With fewer than 2 workers, this wait times out.
+            assert second_started.wait(timeout=5)
+        else:
+            second_started.set()
+        return [
+            ChapterEntry(
+                video_id=video_id,
+                timestamp=Timestamp(hours=0, minutes=0, seconds=0),
+                text=f"chapter {video_id}",
+            )
+        ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.get_chapters_with_ytdlp", side_effect=fake_get_chapters),
+        patch("yt_ccc.crawler.os.getenv", return_value=None),
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace"),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(["channel123"], "api123", "out.json", fallback_to_yt_dlp=True)
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+
+    assert [
+        (video["video_id"], video["chapter_entries"][0]["text"])
+        for video in data[0]["videos"]
+    ] == [("vid1", "chapter vid1"), ("vid2", "chapter vid2")]
+
+
+def test_get_ytdlp_chapters_logs_progress_with_remaining_count():
+    videos = [
+        Video(video_id="vid1", title="Video One", description=""),
+        Video(video_id="vid2", title="Video Two", description=""),
+        Video(video_id="vid3", title="Video Three", description=""),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_chapters_with_ytdlp", return_value=[]),
+        patch("yt_ccc.crawler.logger.info") as mock_info,
+    ):
+        result = _get_ytdlp_chapters(videos, workers=2)
+
+    assert result == {"vid1": [], "vid2": [], "vid3": []}
+    messages = [call.args[0] % call.args[1:] for call in mock_info.call_args_list]
+    progress_messages = [
+        message
+        for message in messages
+        if message.startswith("yt-dlp fallback progress:")
+    ]
+    assert progress_messages == [
+        "yt-dlp fallback progress: 1/3 done, 2 remaining",
+        "yt-dlp fallback progress: 2/3 done, 1 remaining",
+        "yt-dlp fallback progress: 3/3 done, 0 remaining",
+    ]
 
 
 def test_run_omits_channel_when_no_videos_have_chapter_entries():
