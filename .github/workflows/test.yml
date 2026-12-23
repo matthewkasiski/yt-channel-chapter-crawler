@@ -11,8 +11,12 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"]
     container:
-      image: ghcr.io/astral-sh/uv:python3.14-trixie-slim
+      image: ghcr.io/astral-sh/uv:python${{ matrix.python }}-trixie-slim
 
     steps:
       - name: Checkout code

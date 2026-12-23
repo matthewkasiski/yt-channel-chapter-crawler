@@ -3,9 +3,9 @@
 #   source uv-podman.sh
 #
 # Override the image if needed:
-#   UV_PODMAN_IMAGE=ghcr.io/astral-sh/uv:python3.14-alpine source uv-podman.sh
+#   UV_PODMAN_IMAGE=ghcr.io/astral-sh/uv:python3.15-alpine source uv-podman.sh
 
-UV_PODMAN_IMAGE="${UV_PODMAN_IMAGE:-ghcr.io/astral-sh/uv:python3.14-trixie-slim}"
+UV_PODMAN_IMAGE="${UV_PODMAN_IMAGE:-ghcr.io/astral-sh/uv:python3.15-trixie-slim}"
 export UV_PODMAN_IMAGE
 
 # Put an executable `uv` wrapper on PATH so child shells (e.g. make) find it.
@@ -20,7 +20,7 @@ exec podman run --rm \
   --volume "${HOME}/.cache/uv:/tmp/uv-cache" \
   --env UV_CACHE_DIR=/tmp/uv-cache \
   --env HOME=/tmp/uv-home \
-  "${UV_PODMAN_IMAGE:-ghcr.io/astral-sh/uv:python3.14-trixie-slim}" \
+  "${UV_PODMAN_IMAGE:-ghcr.io/astral-sh/uv:python3.15-trixie-slim}" \
   uv "$@"
 EOF
 chmod +x "${UV_PODMAN_BIN_DIR}/uv"
