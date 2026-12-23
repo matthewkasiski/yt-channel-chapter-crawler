@@ -1,12 +1,16 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.black]
 line-length = 88
-target-version = ["py314"]
+target-version = ["py312"]
 exclude = '''
 /(
   \.git
   | \.venv
   | build
   | dist
+  | apm_modules
 )/
 '''
 
@@ -16,10 +20,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yt-ccc"
-version = "0.1.0"
+version = "0.1.1"
 description = "Crawl YouTube channel descriptions and extract timestamped entries"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 dependencies = ["requests"]
 
 [project.scripts]
