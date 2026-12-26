@@ -1,10 +1,17 @@
 import json
+import os
+import signal
 from unittest.mock import mock_open, patch
 
 import pytest
 
+<<<<<<< HEAD
 from yt_ccc.crawler import parse_timestamp, run
 from yt_ccc.models import Channel, Timestamp, Video
+=======
+from yt_ccc.crawler import EmptyDatasetError, parse_timestamp, run
+from yt_ccc.models import Channel, ChapterEntry, Timestamp, Video
+>>>>>>> c5440be (Handle SIGTERM and SIGINT with partial dataset write)
 
 
 @pytest.mark.parametrize(
@@ -210,6 +217,55 @@ def test_run_warns_and_omits_videos_without_chapter_entries():
     data = json.loads(written)
 
     assert [video["video_id"] for video in data[0]["videos"]] == ["vid2"]
+
+
+def test_run_writes_partial_dataset_on_sigterm():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 chapter one")
+    ]
+
+    def fake_extract_chapter_entries(video):
+        os.kill(os.getpid(), signal.SIGTERM)
+        return [
+            ChapterEntry(
+                video_id=video.video_id,
+                timestamp=Timestamp(hours=0, minutes=0, seconds=0),
+                text="chapter one",
+            )
+        ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch(
+            "yt_ccc.crawler._extract_chapter_entries",
+            side_effect=fake_extract_chapter_entries,
+        ),
+        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.os.replace") as mock_replace,
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(["channel123"], "api123", "out.json")
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+
+    assert data[0]["videos"] == [
+        {
+            "video_id": "vid1",
+            "video_title": "Video One",
+            "chapter_entries": [
+                {
+                    "timestamp": "00:00:00",
+                    "total_seconds": 0,
+                    "text": "chapter one",
+                    "youtube_url": "https://www.youtube.com/watch?v=vid1&t=0s",
+                }
+            ],
+        }
+    ]
+    mock_replace.assert_called_once_with("out.json.tmp", "out.json")
 
 
 def test_run_omits_channel_when_no_videos_have_chapter_entries():
