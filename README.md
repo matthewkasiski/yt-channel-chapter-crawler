@@ -41,3 +41,7 @@ Install the hooks:
 
 Git does not copy hooks during `git clone`. Run the installer once after you clone, or use your clone wrapper or a Git template to install `scripts/post-checkout`.
 
+### Releases
+
+Versions use [Date Versioning](https://date-ver.com/) in `YYYY.MM.DD` form, taken from the UTC date of the release. CI sets the version in the project files; do not edit it by hand. To release, run the "Create release tag" workflow on `main`. A second release on the same UTC day gets a `.1`, `.2`, ... suffix.
+

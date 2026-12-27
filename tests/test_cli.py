@@ -100,14 +100,14 @@ def test_cli_passes_allow_empty_flag():
 
 def test_cli_prints_version(capsys):
     with (
-        patch("yt_ccc.cli.importlib.metadata.version", return_value="1.0.0"),
+        patch("yt_ccc.cli.importlib.metadata.version", return_value="1.2.3"),
         patch("sys.argv", ["prog", "--version"]),
         pytest.raises(SystemExit) as exc,
     ):
         cli()
 
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == "1.0.0"
+    assert capsys.readouterr().out.strip() == "1.2.3"
 
 
 def test_cli_prints_unknown_version_when_metadata_is_missing(capsys):
