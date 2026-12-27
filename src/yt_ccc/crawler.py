@@ -58,7 +58,12 @@ def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
     for line in video.description.splitlines():
         parsed = parse_timestamp(line)
         if parsed is None:
-            logger.debug("Skipped line (no time prefix): %r", line)
+            logger.debug(
+                "Skipped line (no time prefix) in video: %r [%s]: %r",
+                video.title,
+                video.video_id,
+                line,
+            )
             continue
 
         timestamp, text = parsed
@@ -120,7 +125,11 @@ def run(
         video_objects: list[dict[str, object]] = []
 
         for video in videos:
-            logger.info("Processing video: %r", video.title)
+            logger.info(
+                "Processing video: %r [%s]",
+                video.title,
+                video.video_id,
+            )
             chapter_entries = _extract_chapter_entries(video)
 
             if not chapter_entries:
