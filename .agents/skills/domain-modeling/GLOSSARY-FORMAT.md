@@ -29,11 +29,10 @@ _Avoid_: Client, buyer, account
 - **Bold other glossary terms inside a definition.** When a definition mentions another term, write it as `**Order**`, and let the sentence around it say how the two relate.
 - **Only include terms specific to this project's context.** General programming concepts (timeouts, error types, utility patterns) don't belong even if the project uses them extensively. Before adding a term, ask: is this a concept unique to this context, or a general programming concept? Only the former belongs.
 - **Group terms under subheadings** when natural clusters emerge. If all terms belong to a single cohesive area, a flat list is fine.
-- **Sort terms alphabetically** (case-insensitive) under each subheading.
 
 ## Single vs multi-context repos
 
-**Single context (most repos):** One `../../../docs/GLOSSARY.md` at the repo root.
+**Single context (most repos):** One `GLOSSARY.md` at the repo root.
 
 **Multiple contexts:** A `GLOSSARY-MAP.md` at the repo root lists the contexts, where they live, and how they relate to each other:
 
@@ -56,7 +55,7 @@ _Avoid_: Client, buyer, account
 The skill infers which structure applies:
 
 - If `GLOSSARY-MAP.md` exists, read it to find contexts
-- If only a root `../../../docs/GLOSSARY.md` exists, single context
-- If neither exists, create a root `../../../docs/GLOSSARY.md` lazily when the first term is resolved
+- If only a root `GLOSSARY.md` exists, single context
+- If neither exists, create a root `GLOSSARY.md` lazily when the first term is resolved
 
 When multiple contexts exist, infer which one the current topic relates to. If unclear, ask.
