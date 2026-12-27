@@ -21,3 +21,7 @@ updates:
       prefix: "ci"
     labels:
       - "dependencies"
+  - package-ecosystem: "apm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
