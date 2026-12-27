@@ -23,3 +23,19 @@ uv run yt-ccc -c <channel_id> -a <api_key> -o dataset.json
 - YouTube Data API Overview: https://developers.google.com/youtube/v3/getting-started
 - Create your own API Key: https://console.developers.google.com/apis/credentials
 - Find a channel id: https://www.ytmaxer.com/tools/channel-id
+
+## Development
+
+### Git hooks
+
+Install the hooks:
+
+```sh
+./scripts/pre-commit-install.sh
+```
+
+- `pre-commit` runs `make test`.
+- `post-checkout` runs the installer when the `pre-commit` hook is missing.
+
+Git does not copy hooks during `git clone`. Run the installer once after you clone, or use your clone wrapper or a Git template to install `scripts/post-checkout`.
+

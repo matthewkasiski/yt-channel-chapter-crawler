@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+HOOKS_DIR="$(git rev-parse --git-path hooks)"
+
+if [ ! -x "${HOOKS_DIR}/pre-commit" ]; then
+  exec "${REPO_ROOT}/scripts/pre-commit-install.sh"
+fi
