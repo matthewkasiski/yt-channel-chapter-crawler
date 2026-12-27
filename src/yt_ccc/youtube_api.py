@@ -8,6 +8,7 @@ API_URL = "https://www.googleapis.com/youtube/v3"
 RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = 1.0
+MAX_RETRY_DELAY_SECONDS = 60
 
 _session = requests.Session()
 
@@ -24,7 +25,8 @@ def _retry_delay(response, attempt: int) -> float:
     retry_after = response.headers.get("Retry-After")
     if retry_after:
         try:
-            return max(0.0, float(retry_after))
+            delay = max(0.0, float(retry_after))
+            return min(delay, MAX_RETRY_DELAY_SECONDS)
         except ValueError:
             pass
     return RETRY_BACKOFF_SECONDS * attempt

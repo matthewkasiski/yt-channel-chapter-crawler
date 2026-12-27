@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 
 from .models import ChapterEntry, Timestamp, Video
 from .youtube_api import get_channel, get_videos_in_channel
@@ -82,9 +83,11 @@ def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
 
 def _write_json_atomic(output_file: str, data: object) -> None:
     dataset_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    temp_file = f"{output_file}.tmp"
+    output_dir = os.path.dirname(os.path.abspath(output_file))
+    prefix = f".{os.path.basename(output_file)}."
+    fd, temp_file = tempfile.mkstemp(dir=output_dir, prefix=prefix, suffix=".tmp")
     try:
-        with open(temp_file, "w", encoding="utf-8") as dataset_file:
+        with os.fdopen(fd, "w", encoding="utf-8") as dataset_file:
             dataset_file.write(dataset_json)
         os.replace(temp_file, output_file)
     except BaseException:

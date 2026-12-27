@@ -1,10 +1,13 @@
 import json
+import os
 from unittest.mock import mock_open, patch
 
 import pytest
 
 from yt_ccc.crawler import EmptyDatasetError, parse_timestamp, run
 from yt_ccc.models import Channel, Timestamp, Video
+
+TEMP_FILE = "out.json.unique.tmp"
 
 
 @pytest.mark.parametrize(
@@ -76,12 +79,13 @@ def test_run_extracts_timestamped_lines_and_writes_entries():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace"),
     ):
         run(["channel123"], "api123", "out.json")
 
-    mock_file.assert_called_once_with("out.json.tmp", "w", encoding="utf-8")
+    mock_file.assert_called_once_with(3, "w", encoding="utf-8")
 
     written = "".join(call.args[0] for call in mock_file().write.call_args_list)
     data = json.loads(written)
@@ -133,7 +137,8 @@ def test_run_processes_multiple_channels():
             "yt_ccc.crawler.get_videos_in_channel",
             side_effect=[videos_channel_1, videos_channel_2],
         ) as mock_get_videos,
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace"),
     ):
         run(["channel123", "channel456"], "api123", "out.json")
@@ -144,7 +149,7 @@ def test_run_processes_multiple_channels():
     assert mock_get_videos.call_count == 2
     mock_get_videos.assert_any_call(api_key="api123", playlist_id="UPLOADS_1")
     mock_get_videos.assert_any_call(api_key="api123", playlist_id="UPLOADS_2")
-    mock_file.assert_called_once_with("out.json.tmp", "w", encoding="utf-8")
+    mock_file.assert_called_once_with(3, "w", encoding="utf-8")
 
     written = "".join(call.args[0] for call in mock_file().write.call_args_list)
     data = json.loads(written)
@@ -199,7 +204,8 @@ def test_run_warns_and_omits_videos_without_chapter_entries():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace"),
         patch("yt_ccc.crawler.logger.warning") as mock_warning,
     ):
@@ -226,7 +232,8 @@ def test_run_omits_channel_when_no_videos_have_chapter_entries():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace") as mock_replace,
         patch("yt_ccc.crawler.logger.warning") as mock_warning,
         pytest.raises(EmptyDatasetError),
@@ -251,7 +258,8 @@ def test_run_skips_timestamp_only_lines():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace"),
         patch("yt_ccc.crawler.logger.warning") as mock_warning,
     ):
@@ -285,7 +293,8 @@ def test_run_writes_minified_json():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace"),
     ):
         run(["channel123"], "api123", "out.json")
@@ -304,7 +313,8 @@ def test_run_writes_non_ascii_text_unchanged():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace"),
     ):
         run(["channel123"], "api123", "out.json")
@@ -323,14 +333,15 @@ def test_run_removes_temp_file_when_replace_fails():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
-        patch("builtins.open", mock_open()),
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()),
         patch("yt_ccc.crawler.os.replace", side_effect=OSError("disk full")),
         patch("yt_ccc.crawler.os.remove") as mock_remove,
         pytest.raises(OSError),
     ):
         run(["channel123"], "api123", "out.json")
 
-    mock_remove.assert_called_once_with("out.json.tmp")
+    mock_remove.assert_called_once_with(TEMP_FILE)
 
 
 def test_run_replaces_output_file_atomically():
@@ -342,13 +353,22 @@ def test_run_replaces_output_file_atomically():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch(
+            "yt_ccc.crawler.tempfile.mkstemp",
+            return_value=(3, TEMP_FILE),
+        ) as mock_mkstemp,
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace") as mock_replace,
     ):
         run(["channel123"], "api123", "out.json")
 
-    mock_replace.assert_called_once_with("out.json.tmp", "out.json")
-    mock_file.assert_called_once_with("out.json.tmp", "w", encoding="utf-8")
+    mock_mkstemp.assert_called_once_with(
+        dir=os.path.dirname(os.path.abspath("out.json")),
+        prefix=".out.json.",
+        suffix=".tmp",
+    )
+    mock_replace.assert_called_once_with(TEMP_FILE, "out.json")
+    mock_file.assert_called_once_with(3, "w", encoding="utf-8")
 
 
 def test_run_writes_empty_list_when_no_videos_are_found_and_allowed():
@@ -357,7 +377,8 @@ def test_run_writes_empty_list_when_no_videos_are_found_and_allowed():
     with (
         patch("yt_ccc.crawler.get_channel", return_value=channel),
         patch("yt_ccc.crawler.get_videos_in_channel", return_value=[]),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace") as mock_replace,
     ):
         run(["channel123"], "api123", "out.json", allow_empty=True)
@@ -365,7 +386,7 @@ def test_run_writes_empty_list_when_no_videos_are_found_and_allowed():
     written = "".join(call.args[0] for call in mock_file().write.call_args_list)
 
     assert json.loads(written) == []
-    mock_replace.assert_called_once_with("out.json.tmp", "out.json")
+    mock_replace.assert_called_once_with(TEMP_FILE, "out.json")
 
 
 def test_run_does_not_write_output_when_a_channel_fails():
@@ -382,7 +403,8 @@ def test_run_does_not_write_output_when_a_channel_fails():
                 Video(video_id="vid1", title="Video One", description="00:01 intro")
             ],
         ),
-        patch("builtins.open", mock_open()) as mock_file,
+        patch("yt_ccc.crawler.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.crawler.os.fdopen", mock_open()) as mock_file,
         patch("yt_ccc.crawler.os.replace") as mock_replace,
         pytest.raises(RuntimeError),
     ):

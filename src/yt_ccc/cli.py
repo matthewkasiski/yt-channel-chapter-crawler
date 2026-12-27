@@ -9,6 +9,22 @@ from .youtube_api import YouTubeAPIError
 logger = logging.getLogger(__name__)
 
 
+def _get_version() -> str:
+    try:
+        return importlib.metadata.version("yt-ccc")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+class _VersionAction(argparse.Action):
+    def __init__(self, option_strings, dest=argparse.SUPPRESS, **kwargs):
+        super().__init__(option_strings, dest, nargs=0, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(_get_version())
+        parser.exit()
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Generate the dataset for the web app")
     parser.add_argument(
@@ -38,8 +54,8 @@ def build_parser():
     )
     parser.add_argument(
         "--version",
-        action="version",
-        version=importlib.metadata.version("yt-ccc"),
+        action=_VersionAction,
+        help="Show version and exit",
     )
     return parser
 

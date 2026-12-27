@@ -1,3 +1,4 @@
+import importlib.metadata
 from unittest.mock import patch
 
 import pytest
@@ -99,6 +100,7 @@ def test_cli_passes_allow_empty_flag():
 
 def test_cli_prints_version(capsys):
     with (
+        patch("yt_ccc.cli.importlib.metadata.version", return_value="1.0.0"),
         patch("sys.argv", ["prog", "--version"]),
         pytest.raises(SystemExit) as exc,
     ):
@@ -106,6 +108,34 @@ def test_cli_prints_version(capsys):
 
     assert exc.value.code == 0
     assert capsys.readouterr().out.strip() == "1.0.0"
+
+
+def test_cli_prints_unknown_version_when_metadata_is_missing(capsys):
+    with (
+        patch(
+            "yt_ccc.cli.importlib.metadata.version",
+            side_effect=importlib.metadata.PackageNotFoundError("yt-ccc"),
+        ),
+        patch("sys.argv", ["prog", "--version"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        cli()
+
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.strip() == "unknown"
+
+
+def test_cli_does_not_look_up_version_for_normal_commands():
+    with (
+        patch("yt_ccc.cli.run"),
+        patch("yt_ccc.cli.os.getenv", return_value="api123"),
+        patch(
+            "yt_ccc.cli.importlib.metadata.version",
+            side_effect=AssertionError("version lookup should be lazy"),
+        ),
+        patch("sys.argv", ["prog", "-c", "channel123"]),
+    ):
+        cli()
 
 
 def test_cli_exits_when_youtube_api_fails():

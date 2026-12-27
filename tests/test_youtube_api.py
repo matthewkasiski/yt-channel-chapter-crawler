@@ -5,6 +5,7 @@ import requests
 
 from yt_ccc.models import Channel, Video
 from yt_ccc.youtube_api import (
+    MAX_RETRY_DELAY_SECONDS,
     RETRY_BACKOFF_SECONDS,
     YouTubeAPIError,
     get_channel,
@@ -197,6 +198,46 @@ def test_get_channel_uses_retry_after_header():
         get_channel("api123", "channel123")
 
     mock_sleep.assert_called_once_with(7.0)
+
+
+def test_get_channel_caps_retry_after_header():
+    class ErrorResponse:
+        status_code = 503
+
+        def __init__(self):
+            self.headers = {"Retry-After": "3600"}
+
+        def raise_for_status(self):
+            raise requests.HTTPError("503 Server Error")
+
+    class OkResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "items": [
+                    {
+                        "snippet": {"title": "Example channel"},
+                        "contentDetails": {
+                            "relatedPlaylists": {"uploads": "UPLOADS_PLAYLIST_ID"}
+                        },
+                    }
+                ]
+            }
+
+    with (
+        patch(
+            "yt_ccc.youtube_api._session.get",
+            side_effect=[ErrorResponse(), OkResponse()],
+        ),
+        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+    ):
+        get_channel("api123", "channel123")
+
+    mock_sleep.assert_called_once_with(MAX_RETRY_DELAY_SECONDS)
 
 
 def test_get_channel_falls_back_when_retry_after_is_not_a_number():
