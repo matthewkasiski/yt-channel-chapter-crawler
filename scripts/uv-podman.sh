@@ -26,6 +26,6 @@ EOF
 chmod +x "${UV_PODMAN_BIN_DIR}/uv"
 export PATH="${UV_PODMAN_BIN_DIR}:${PATH}"
 
-uv-podman() {
+uv_podman() {
   "${UV_PODMAN_BIN_DIR}/uv" "$@"
 }
