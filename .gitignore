@@ -4,6 +4,7 @@ yt.secret
 .idea/
 .venv/
 .vscode/
+**/*.tmp
 
 dataset.json
 

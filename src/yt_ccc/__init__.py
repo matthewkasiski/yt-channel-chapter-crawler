@@ -1,1 +1,1 @@
-__version__ = "0.1.2"
+"""YouTube channel chapter crawler."""

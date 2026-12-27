@@ -1,11 +1,28 @@
 import argparse
+import importlib.metadata
 import logging
 import os
 
-from .crawler import run
+from .crawler import EmptyDatasetError, run
 from .youtube_api import YouTubeAPIError
 
 logger = logging.getLogger(__name__)
+
+
+def _get_version() -> str:
+    try:
+        return importlib.metadata.version("yt-ccc")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+class _VersionAction(argparse.Action):
+    def __init__(self, option_strings, dest=argparse.SUPPRESS, **kwargs):
+        super().__init__(option_strings, dest, nargs=0, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(_get_version())
+        parser.exit()
 
 
 def build_parser():
@@ -30,6 +47,16 @@ def build_parser():
         default="dataset.json",
         help="Output JSON file path",
     )
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="Write an empty dataset when no chapter entries are found",
+    )
+    parser.add_argument(
+        "--version",
+        action=_VersionAction,
+        help="Show version and exit",
+    )
     return parser
 
 
@@ -46,8 +73,13 @@ def cli():
         raise SystemExit(1)
 
     try:
-        run(args.yt_channel_id, args.yt_api_key, args.output_file)
-    except YouTubeAPIError as exc:
+        run(
+            args.yt_channel_id,
+            args.yt_api_key,
+            args.output_file,
+            allow_empty=args.allow_empty,
+        )
+    except (YouTubeAPIError, EmptyDatasetError, OSError) as exc:
         logger.error("%s", exc)
         raise SystemExit(1) from exc
 
