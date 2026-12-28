@@ -1,104 +1,21 @@
-import contextlib
-import json
 import logging
-import os
-import re
-import tempfile
 
-from .models import ChapterEntry, Timestamp, Video
-from .youtube_api import get_channel, get_videos_in_channel
+from .config import (
+    DEFAULT_SHORTS_MAX_SECONDS,
+    get_shorts_max_seconds,
+    get_ytdlp_workers,
+)
+from .dataset import write_json_atomic
+from .description_chapters import extract_chapter_entries
+from .models import ChapterEntry, Video
+from .youtube_api import get_channel, get_video_durations, get_videos_in_channel
+from .ytdlp_chapters import get_ytdlp_chapters
 
 logger = logging.getLogger(__name__)
-
-TIMESTAMP_PATTERN = re.compile(
-    r"^\s*(?P<timestamp>\d+:\d{2}(?::\d{2})?)(?:\.\d+)?(?=\s|$|[-–—|,]|:(?!\d))"
-)
 
 
 class EmptyDatasetError(RuntimeError):
     pass
-
-
-def parse_timestamp(line: str) -> tuple[Timestamp, str] | None:
-    """Parse a timestamped description line.
-
-    Accepts MM:SS and HH:MM:SS prefixes. Returns the parsed timestamp
-    and the remaining description text. Returns None if the line does
-    not begin with a valid timestamp.
-    """
-    match = TIMESTAMP_PATTERN.match(line)
-    if match is None:
-        return None
-
-    raw_timestamp = match.group("timestamp")
-    parts = [int(part) for part in raw_timestamp.split(":")]
-
-    if len(parts) == 2:
-        minutes, seconds = parts
-        hours, minutes = divmod(minutes, 60)
-    else:
-        hours, minutes, seconds = parts
-
-    try:
-        timestamp = Timestamp(
-            hours=hours,
-            minutes=minutes,
-            seconds=seconds,
-        )
-    except ValueError:
-        return None
-
-    description = line[match.end() :].lstrip(" \t-–—:|,").strip()
-    return timestamp, description
-
-
-def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
-    chapter_entries: list[ChapterEntry] = []
-
-    for line in video.description.splitlines():
-        parsed = parse_timestamp(line)
-        if parsed is None:
-            logger.debug(
-                "Skipped line (no time prefix) in video: %r [%s]: %r",
-                video.title,
-                video.video_id,
-                line,
-            )
-            continue
-
-        timestamp, text = parsed
-        if not text:
-            logger.warning(
-                "Skipping timestamp-only line in video: %r [%s]",
-                video.title,
-                video.video_id,
-            )
-            continue
-
-        chapter_entries.append(
-            ChapterEntry(
-                video_id=video.video_id,
-                timestamp=timestamp,
-                text=text,
-            )
-        )
-
-    return chapter_entries
-
-
-def _write_json_atomic(output_file: str, data: object) -> None:
-    dataset_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    output_dir = os.path.dirname(os.path.abspath(output_file))
-    prefix = f".{os.path.basename(output_file)}."
-    fd, temp_file = tempfile.mkstemp(dir=output_dir, prefix=prefix, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as dataset_file:
-            dataset_file.write(dataset_json)
-        os.replace(temp_file, output_file)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.remove(temp_file)
-        raise
 
 
 def run(
@@ -107,6 +24,8 @@ def run(
     output_file: str,
     allow_empty: bool = False,
     keep_videos_without_chapters: bool = False,
+    fallback_to_yt_dlp: bool = False,
+    skip_shorts: bool = False,
 ) -> None:
     """Collect chapter entries from the videos in the given channels."""
     dataset: list[dict[str, object]] = []
@@ -123,18 +42,37 @@ def run(
             playlist_id=channel.uploads_playlist_id,
         )
 
+        durations: dict[str, int | None] = {}
+        max_short_seconds = DEFAULT_SHORTS_MAX_SECONDS
+        if skip_shorts:
+            max_short_seconds = get_shorts_max_seconds()
+            durations = get_video_durations(
+                api_key, [video.video_id for video in videos]
+            )
+
         logger.info("Processing video descriptions")
-        video_objects: list[dict[str, object]] = []
+        processed: list[tuple[Video, list[ChapterEntry], bool]] = []
+        fallback_videos: list[Video] = []
 
         for video in videos:
+            duration = durations.get(video.video_id)
+            if duration is not None and duration <= max_short_seconds:
+                logger.info(
+                    "Skipping short video: %r [%s] (%ds <= %ds)",
+                    video.title,
+                    video.video_id,
+                    duration,
+                    max_short_seconds,
+                )
+                continue
+
             logger.info(
                 "Processing video: %r [%s]",
                 video.title,
                 video.video_id,
             )
-            chapter_entries = _extract_chapter_entries(video)
-            if chapter_entries:
-                has_chapter_entries = True
+            chapter_entries = extract_chapter_entries(video)
+            needs_fallback = False
 
             if not chapter_entries:
                 logger.warning(
@@ -142,8 +80,26 @@ def run(
                     video.title,
                     video.video_id,
                 )
-                if not keep_videos_without_chapters:
-                    continue
+                if fallback_to_yt_dlp:
+                    needs_fallback = True
+                    fallback_videos.append(video)
+
+            processed.append((video, chapter_entries, needs_fallback))
+
+        ytdlp_chapters = get_ytdlp_chapters(
+            fallback_videos,
+            get_ytdlp_workers(),
+        )
+
+        video_objects: list[dict[str, object]] = []
+        for video, chapter_entries, needs_fallback in processed:
+            if needs_fallback:
+                chapter_entries = ytdlp_chapters.get(video.video_id, [])
+
+            if chapter_entries:
+                has_chapter_entries = True
+            elif not keep_videos_without_chapters:
+                continue
 
             video_objects.append(
                 {
@@ -170,6 +126,6 @@ def run(
 
     logger.info("Serializing data to JSON format")
     logger.info("Writing dataset...")
-    _write_json_atomic(output_file, dataset)
+    write_json_atomic(output_file, dataset)
 
     logger.info("Dataset written to %s", output_file)
