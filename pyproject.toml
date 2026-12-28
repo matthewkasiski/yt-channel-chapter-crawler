@@ -20,7 +20,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yt-ccc"
-version = "2026.12.27"
+version = "2026.12.28"
 description = "Crawl YouTube channel descriptions and extract timestamped entries"
 readme = "README.md"
 license = "MIT"
