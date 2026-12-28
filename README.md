@@ -4,6 +4,7 @@ Crawl YouTube channel uploads and collect timestamped chapter lines from video d
 
 ## Roadmap
 - **Key moments**: the YouTube Data API exposes no chapters or key-moments field today; revisit if the public API ever supports them.
+- **Skip members-only and members-first videos**: the YouTube Data API exposes no field that marks either today; the uploads playlist already leaves out members-only videos. YouTube [accepted a request](https://issuetracker.google.com/issues/577963602) to add `status.privacyStatus = "membersOnly"` and `status.membersOnlyLevelId` to videos and liveBroadcasts, but the work is still outstanding. Revisit when those fields are public, then add a `--skip-members` flag that reads `part=status`. Members-first videos have no marker after they become public, so skipping them may never be possible.
 
 ## Usage
 
