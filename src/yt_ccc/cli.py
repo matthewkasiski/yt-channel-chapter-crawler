@@ -53,6 +53,11 @@ def build_parser():
         help="Write an empty dataset when no chapter entries are found",
     )
     parser.add_argument(
+        "--keep-videos-without-chapters",
+        action="store_true",
+        help="Include videos with no chapter entries and an empty chapter_entries list",
+    )
+    parser.add_argument(
         "--version",
         action=_VersionAction,
         help="Show version and exit",
@@ -78,6 +83,7 @@ def cli():
             args.yt_api_key,
             args.output_file,
             allow_empty=args.allow_empty,
+            keep_videos_without_chapters=args.keep_videos_without_chapters,
         )
     except (YouTubeAPIError, EmptyDatasetError, OSError) as exc:
         logger.error("%s", exc)
