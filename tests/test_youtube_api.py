@@ -358,6 +358,23 @@ def test_get_video_durations_raises_on_malformed_item():
         get_video_durations("api123", ["vid1"])
 
 
+def test_get_video_durations_raises_on_very_long_digits():
+    response = {
+        "items": [
+            {
+                "id": "vid1",
+                "contentDetails": {"duration": "PT" + "9" * 5000 + "S"},
+            }
+        ]
+    }
+
+    with (
+        patch("yt_ccc.youtube_api._get", return_value=response),
+        pytest.raises(YouTubeAPIError, match="Could not parse video duration"),
+    ):
+        get_video_durations("api123", ["vid1"])
+
+
 def test_get_videos_in_channel_raises_on_malformed_item():
     with (
         patch(

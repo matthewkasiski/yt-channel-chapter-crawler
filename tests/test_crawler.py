@@ -73,6 +73,10 @@ def test_parse_timestamp_returns_none_for_invalid_line(line):
     assert parse_timestamp(line) is None
 
 
+def test_parse_timestamp_returns_none_for_very_long_digits():
+    assert parse_timestamp("9" * 5000 + ":00 intro") is None
+
+
 def test_run_extracts_timestamped_lines_and_writes_entries():
     channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
     videos = [

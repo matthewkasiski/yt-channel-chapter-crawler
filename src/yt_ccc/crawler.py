@@ -34,7 +34,10 @@ def parse_timestamp(line: str) -> tuple[Timestamp, str] | None:
         return None
 
     raw_timestamp = match.group("timestamp")
-    parts = [int(part) for part in raw_timestamp.split(":")]
+    try:
+        parts = [int(part) for part in raw_timestamp.split(":")]
+    except ValueError:
+        return None
 
     if len(parts) == 2:
         minutes, seconds = parts

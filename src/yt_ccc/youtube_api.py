@@ -107,7 +107,7 @@ def get_video_durations(api_key: str, video_ids: list[str]) -> dict[str, int | N
                 video_id = item["id"]
                 raw_duration = item["contentDetails"]["duration"]
                 durations[video_id] = _parse_duration_seconds(raw_duration)
-        except (KeyError, TypeError) as e:
+        except (KeyError, TypeError, ValueError) as e:
             raise YouTubeAPIError("Could not parse video duration") from e
 
     return durations
