@@ -10,6 +10,10 @@ Terms are sorted alphabetically (case-insensitive).
 A chapter that YouTube creates for a **video** when the description has no chapter lines. It exists only in YouTube's watch page and player data, not in the description text.
 _Avoid_: AI chapter, automatic chapter
 
+**Channel**:
+A YouTube collection of **videos**. Each **video** belongs to one **channel**, and a **dataset** groups **videos** under their **channel**.
+_Avoid_: account, creator, uploader
+
 **Chapter entry**:
 A timestamped chapter of a **video**: either a line in the video description that starts with a timestamp in `MM:SS` or `HH:MM:SS` form and has text content after it, or an **auto-generated chapter**. A single **video** produces any number of chapter entries.
 _Avoid_: chapter (YouTube's stricter on-player concept), key moment
@@ -36,6 +40,7 @@ _Avoid_: short, YouTube short, clip
 
 **Timestamp**:
 The position within a **video** at which a **chapter entry** occurs, expressed in hours, minutes, and seconds. The **dataset** carries it both as an `HH:MM:SS` string, for display, and as a total number of seconds, for ordering.
+_Examples_: `1:02 intro`, `01:02 intro`, `01:02:03 main topic`, `00:01:02.500 title`, `00:01 - intro`, `01:02:03`
 
 **Video**:
 A YouTube upload that belongs to one channel. A **video** can have **chapter entries** in its description, or get **auto-generated chapters** from YouTube.
