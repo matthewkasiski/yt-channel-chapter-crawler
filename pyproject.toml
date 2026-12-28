@@ -25,7 +25,7 @@ description = "Crawl YouTube channel descriptions and extract timestamped entrie
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-dependencies = ["requests"]
+dependencies = ["requests", "yt-dlp"]
 
 [project.scripts]
 yt-ccc = "yt_ccc.cli:cli"
