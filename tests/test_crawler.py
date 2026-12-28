@@ -246,7 +246,7 @@ def test_shorts_max_seconds_can_be_overridden_by_environment():
     mock_getenv.assert_called_once_with(SHORTS_MAX_SECONDS_ENV)
 
 
-@pytest.mark.parametrize("value", ["", "  ", "0", "-5", "abc"])
+@pytest.mark.parametrize("value", ["", "  ", "0", "-5", "abc", "9" * 5000])
 def test_shorts_max_seconds_falls_back_when_value_is_invalid(value):
     with (
         patch("yt_ccc.crawler.os.getenv", return_value=value),
