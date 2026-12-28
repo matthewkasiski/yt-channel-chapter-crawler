@@ -1,9 +1,15 @@
 import logging
 
-from .config import DEFAULT_SHORTS_MAX_SECONDS, get_shorts_max_seconds
+from .config import (
+    DEFAULT_SHORTS_MAX_SECONDS,
+    get_shorts_max_seconds,
+    get_ytdlp_workers,
+)
 from .dataset import write_json_atomic
 from .description_chapters import extract_chapter_entries
+from .models import ChapterEntry, Video
 from .youtube_api import get_channel, get_video_durations, get_videos_in_channel
+from .ytdlp_chapters import get_ytdlp_chapters
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +23,7 @@ def run(
     api_key: str,
     output_file: str,
     allow_empty: bool = False,
+    fallback_to_yt_dlp: bool = False,
     skip_shorts: bool = False,
 ) -> None:
     """Collect chapter entries from the videos in the given channels."""
@@ -42,7 +49,8 @@ def run(
             )
 
         logger.info("Processing video descriptions")
-        video_objects: list[dict[str, object]] = []
+        processed: list[tuple[Video, list[ChapterEntry], bool]] = []
+        fallback_videos: list[Video] = []
 
         for video in videos:
             duration = durations.get(video.video_id)
@@ -62,6 +70,7 @@ def run(
                 video.video_id,
             )
             chapter_entries = extract_chapter_entries(video)
+            needs_fallback = False
 
             if not chapter_entries:
                 logger.warning(
@@ -69,6 +78,23 @@ def run(
                     video.title,
                     video.video_id,
                 )
+                if fallback_to_yt_dlp:
+                    needs_fallback = True
+                    fallback_videos.append(video)
+
+            processed.append((video, chapter_entries, needs_fallback))
+
+        ytdlp_chapters = get_ytdlp_chapters(
+            fallback_videos,
+            get_ytdlp_workers(),
+        )
+
+        video_objects: list[dict[str, object]] = []
+        for video, chapter_entries, needs_fallback in processed:
+            if needs_fallback:
+                chapter_entries = ytdlp_chapters.get(video.video_id, [])
+
+            if not chapter_entries:
                 continue
 
             video_objects.append(

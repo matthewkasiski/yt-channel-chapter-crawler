@@ -4,6 +4,7 @@ Follow these rules for any change in this repository.
 
 ## Operating principles
 
+- Plan before writing any code or executing any commands.
 - Verify before you report done. Never claim a test, file path, API, or output you did not see. Read the file, run the command, or say it is unknown.
 - State the plan and the check you will run before non-trivial work.
 - Ask before you proceed only when a request has more than one reasonable reading and the choice changes the result.
@@ -12,7 +13,7 @@ Follow these rules for any change in this repository.
 
 ## Setup and checks
 
-- Use Python 3.12 or later. `requests` is the only runtime dependency. Do not add a new dependency for a few lines.
+- Use Python 3.12 or later. `requests` and `yt-dlp` are the runtime dependencies. Do not add a new dependency for a few lines.
 - Install dev tools with `make install-dev`.
 - Run `make test` before you finish.
 - Use `make format` to apply `black`. 

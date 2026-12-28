@@ -24,6 +24,7 @@ def test_cli_accepts_multiple_channel_ids():
         "api123",
         "dataset.json",
         allow_empty=False,
+        fallback_to_yt_dlp=False,
         skip_shorts=False,
     )
 
@@ -51,6 +52,7 @@ def test_cli_uses_explicit_api_key_and_output_file():
         "api123",
         "out.json",
         allow_empty=False,
+        fallback_to_yt_dlp=False,
         skip_shorts=False,
     )
 
@@ -68,6 +70,7 @@ def test_cli_uses_environment_api_key():
         "env-api-key",
         "dataset.json",
         allow_empty=False,
+        fallback_to_yt_dlp=False,
         skip_shorts=False,
     )
 
@@ -98,6 +101,25 @@ def test_cli_passes_allow_empty_flag():
         "api123",
         "dataset.json",
         allow_empty=True,
+        fallback_to_yt_dlp=False,
+        skip_shorts=False,
+    )
+
+
+def test_cli_passes_fallback_to_yt_dlp_flag():
+    with (
+        patch("yt_ccc.cli.run") as mock_run,
+        patch("yt_ccc.cli.os.getenv", return_value="api123"),
+        patch("sys.argv", ["prog", "-c", "channel123", "--fallback-to-yt-dlp"]),
+    ):
+        cli()
+
+    mock_run.assert_called_once_with(
+        ["channel123"],
+        "api123",
+        "dataset.json",
+        allow_empty=False,
+        fallback_to_yt_dlp=True,
         skip_shorts=False,
     )
 
@@ -115,6 +137,7 @@ def test_cli_passes_skip_shorts_flag():
         "api123",
         "dataset.json",
         allow_empty=False,
+        fallback_to_yt_dlp=False,
         skip_shorts=True,
     )
 
