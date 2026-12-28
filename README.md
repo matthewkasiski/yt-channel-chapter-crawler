@@ -1,37 +1,116 @@
 # yt-channel-chapter-crawler
 
-Crawl YouTube channel uploads and collect timestamped chapter lines from video descriptions into one JSON dataset.
+[![Test](https://github.com/matthewkasiski/yt-channel-chapter-crawler/actions/workflows/test.yml/badge.svg)](https://github.com/matthewkasiski/yt-channel-chapter-crawler/actions/workflows/test.yml)
+[![PyPI](https://img.shields.io/pypi/v/yt-ccc.svg)](https://pypi.org/project/yt-ccc/)
+[![Python](https://img.shields.io/pypi/pyversions/yt-ccc.svg)](https://pypi.org/project/yt-ccc/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Roadmap
-- **Key moments**: the YouTube Data API exposes no chapters or key-moments field today; revisit if the public API ever supports them.
-- **Skip members-only and members-first videos**: the YouTube Data API exposes no field that marks either today; the uploads playlist already leaves out members-only videos. YouTube [accepted a request](https://issuetracker.google.com/issues/577963602) to add `status.privacyStatus = "membersOnly"` and `status.membersOnlyLevelId` to videos and liveBroadcasts, but the work is still outstanding. Revisit when those fields are public, then add a `--skip-members` flag that reads `part=status`. Members-first videos have no marker after they become public, so skipping them may never be possible.
+Crawl YouTube channel uploads and collect timestamped chapter lines from video descriptions into one self-contained JSON dataset for a companion search app.
 
-## Usage
+## Features
 
-Install the package and run the crawler:
+- Crawl one or more channels by channel ID.
+- Extract chapter lines in `MM:SS` or `HH:MM:SS` form from each video description.
+- Write one nested, minified JSON dataset: channel -> video -> chapter entry.
+- Retry rate-limited and transient YouTube API failures.
+- Stop safely on `SIGTERM` or `SIGINT` and keep the chapters collected so far.
+- Never overwrite an existing dataset with an empty result unless you ask.
+
+## Quick start
+
+Requires Python 3.12 or later and a YouTube Data API key.
 
 ```sh
-make install-dev
+pip install yt-ccc
+yt-ccc -c <channel_id> -a <api_key> -o dataset.json
+```
+
+Or with `uv`:
+
+```sh
 uv run yt-ccc -c <channel_id> -a <api_key> -o dataset.json
 ```
 
-- Pass `-c` more than once to crawl several channels.
-- If you omit `-a`, the tool reads the key from the `YT_CRAWL_YT_API_KEY` environment variable.
-- The default output path is `dataset.json`.
-- When no chapter entries are found, the tool keeps the existing output file and exits with an error. Pass `--allow-empty` to write an empty dataset instead.
-- On `SIGTERM` or `SIGINT`, the tool stops new work and writes the chapters collected so far. If nothing was collected, the existing output file is not changed. `SIGKILL` cannot be caught, so it cannot save progress.
+## Usage
+
+```text
+yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-empty] [--version]
+```
+
+| Option | Description |
+| --- | --- |
+| `-c`, `--yt_channel_id` | Channel ID to crawl. Repeat to crawl several channels. Required. |
+| `-a`, `--yt_api_key` | YouTube Data API key. Defaults to the `YT_CRAWL_YT_API_KEY` environment variable. |
+| `-o`, `--output_file` | Output JSON file path. Default: `dataset.json`. |
+| `--version` | Print the version and exit. |
+
+### Environment variables
+
+| Variable | Description |
+| --- | --- |
+| `YT_CRAWL_YT_API_KEY` | YouTube Data API key. Used when `-a` is omitted. `-a` takes priority. |
+
+### Behavior notes
+
+- A chapter line starts with a timestamp (`MM:SS` or `HH:MM:SS`) and has text after it. Timestamp-only lines are skipped.
+- Videos with no chapter lines are left out of the dataset.
+- When no chapter entries are found, the tool keeps the existing output file and exits with an error. Pass `--allow-empty` to write `[]` instead.
+- The output file is written atomically through a temporary file in the same directory.
+- On `SIGTERM` or `SIGINT`, the tool stops new work and writes the chapters collected so far. If nothing was collected, the existing output file is unchanged. `SIGKILL` cannot be caught.
+- Releases use UTC date versioning: `YYYY.MM.DD`, with `.1`, `.2`, ... for later releases on the same day.
+
+## Dataset format
+
+The dataset is a JSON array of channels. Each channel holds its videos, and each video holds its chapter entries.
+
+```json
+[
+  {
+    "channel_id": "UC...",
+    "channel_title": "Example Channel",
+    "videos": [
+      {
+        "video_id": "dQw4w9WgXcQ",
+        "video_title": "Example Video",
+        "chapter_entries": [
+          {
+            "timestamp": "00:01:30",
+            "total_seconds": 90,
+            "text": "Introduction",
+            "youtube_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s"
+          }
+        ]
+      }
+    ]
+  }
+]
+```
+
+Field order follows the canonical shape in [ADR 0001](docs/adr/0001-nested-dataset-shape.md). See [docs/GLOSSARY.md](docs/GLOSSARY.md) for the definition of each term.
+
+## Limitations and roadmap
+
+- **Auto-generated chapters**: the YouTube Data API does not expose chapters or key moments. Only timestamped lines in video descriptions are collected.
+- **Members-only videos**: the uploads playlist already leaves out members-only videos.
+- **Members-first videos**: the YouTube Data API has no field that marks them today. YouTube [accepted a request](https://issuetracker.google.com/issues/577963602) to add `status.privacyStatus = "membersOnly"` and `status.membersOnlyLevelId` to videos and liveBroadcasts. When those fields become public, add a `--skip-members` flag that reads `part=status`. Members-first videos have no marker after they become public, so skipping them may never be possible.
 
 ## Resources
 
-- YouTube Data API Overview: https://developers.google.com/youtube/v3/getting-started
-- Create your own API Key: https://console.developers.google.com/apis/credentials
-- Find a channel id: https://www.ytmaxer.com/tools/channel-id
+- [YouTube Data API overview](https://developers.google.com/youtube/v3/getting-started)
+- [Create an API key](https://console.developers.google.com/apis/credentials)
+- [Find a channel ID](https://www.ytmaxer.com/tools/channel-id)
 
 ## Development
 
-### Git hooks
+```sh
+make install-dev   # install package and dev dependencies
+make test          # format check, lint, and tests with coverage
+make format        # format code with black
+make lint          # check formatting and lint with ruff
+make build         # build package distributions
+```
 
-Install the hooks:
+### Git hooks
 
 ```sh
 ./scripts/pre-commit-install.sh
@@ -40,9 +119,16 @@ Install the hooks:
 - `pre-commit` runs `make test`.
 - `post-checkout` runs the installer when the `pre-commit` hook is missing.
 
-Git does not copy hooks during `git clone`. Run the installer once after you clone, or use your clone wrapper or a Git template to install `scripts/post-checkout`.
+Git does not copy hooks during `git clone`. Run the installer once after you clone, or use a clone wrapper or Git template to install `scripts/post-checkout`.
 
 ### Releases
 
-Versions use [Date Versioning](https://date-ver.com/) in `YYYY.MM.DD` form, taken from the UTC date of the release. CI sets the version in the project files; do not edit it by hand. To release, run the "Create release tag" workflow on `main`. A second release on the same UTC day gets a `.1`, `.2`, ... suffix.
+CI sets the version in the project files from the UTC release date. Do not edit it by hand. To release, run the **Create release tag** workflow on `main`. A second release on the same UTC day gets a `.1`, `.2`, ... suffix. The tag starts the PyPI publish workflow.
 
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) for the rules to follow. Open an issue before you start a large change. Run `make test` before you open a pull request.
+
+## License
+
+[MIT](LICENSE)
