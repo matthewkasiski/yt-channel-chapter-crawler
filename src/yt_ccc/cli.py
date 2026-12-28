@@ -53,6 +53,11 @@ def build_parser():
         help="Write an empty dataset when no chapter entries are found",
     )
     parser.add_argument(
+        "--fallback-to-yt-dlp",
+        action="store_true",
+        help="Use yt-dlp to get chapters for videos without chapters in the description",
+    )
+    parser.add_argument(
         "--skip-shorts",
         action="store_true",
         help="Skip videos with a duration of 180 seconds or less (Shorts); set YT_CRAWL_SHORTS_MAX_SECONDS to change the limit",
@@ -83,6 +88,7 @@ def cli():
             args.yt_api_key,
             args.output_file,
             allow_empty=args.allow_empty,
+            fallback_to_yt_dlp=args.fallback_to_yt_dlp,
             skip_shorts=args.skip_shorts,
         )
     except (YouTubeAPIError, EmptyDatasetError, OSError) as exc:

@@ -4,11 +4,16 @@ import logging
 import os
 import re
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from .models import ChapterEntry, Timestamp, Video
 from .youtube_api import get_channel, get_video_durations, get_videos_in_channel
+from .ytdlp_chapters import get_chapters_with_ytdlp
 
 logger = logging.getLogger(__name__)
+
+YT_DLP_WORKERS_ENV = "YT_CRAWL_YTDLP_WORKERS"
+DEFAULT_YT_DLP_WORKERS = 2
 
 SHORTS_MAX_SECONDS_ENV = "YT_CRAWL_SHORTS_MAX_SECONDS"
 DEFAULT_SHORTS_MAX_SECONDS = 180
@@ -92,10 +97,38 @@ def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
     return chapter_entries
 
 
-def _get_shorts_max_seconds() -> int:
-    raw_value = os.getenv(SHORTS_MAX_SECONDS_ENV)
+def _extract_ytdlp_chapter_entries(video: Video) -> list[ChapterEntry]:
+    try:
+        chapter_entries = get_chapters_with_ytdlp(video.video_id)
+    except Exception:
+        logger.warning(
+            "yt-dlp could not get chapters for video: %r [%s]",
+            video.title,
+            video.video_id,
+            exc_info=True,
+        )
+        return []
+
+    if chapter_entries:
+        logger.info(
+            "Using %d yt-dlp chapters for video: %r [%s]",
+            len(chapter_entries),
+            video.title,
+            video.video_id,
+        )
+    else:
+        logger.warning(
+            "No yt-dlp chapters found for video: %r [%s]",
+            video.title,
+            video.video_id,
+        )
+    return chapter_entries
+
+
+def _get_positive_int_env(name: str, default: int) -> int:
+    raw_value = os.getenv(name)
     if raw_value is None or raw_value.strip() == "":
-        return DEFAULT_SHORTS_MAX_SECONDS
+        return default
 
     try:
         value = int(raw_value)
@@ -105,13 +138,54 @@ def _get_shorts_max_seconds() -> int:
     if value < 1:
         logger.warning(
             "Ignoring invalid %s value %r; using %d",
-            SHORTS_MAX_SECONDS_ENV,
+            name,
             raw_value,
-            DEFAULT_SHORTS_MAX_SECONDS,
+            default,
         )
-        return DEFAULT_SHORTS_MAX_SECONDS
+        return default
 
     return value
+
+
+def _get_ytdlp_workers() -> int:
+    return _get_positive_int_env(YT_DLP_WORKERS_ENV, DEFAULT_YT_DLP_WORKERS)
+
+
+def _get_ytdlp_chapters(
+    videos: list[Video],
+    workers: int,
+) -> dict[str, list[ChapterEntry]]:
+    if not videos:
+        return {}
+
+    total = len(videos)
+    logger.info(
+        "Fetching yt-dlp chapters for %d video(s) with %d worker(s)",
+        total,
+        workers,
+    )
+
+    results: dict[str, list[ChapterEntry]] = {}
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {
+            executor.submit(_extract_ytdlp_chapter_entries, video): video
+            for video in videos
+        }
+        for done_count, future in enumerate(as_completed(futures), start=1):
+            video = futures[future]
+            results[video.video_id] = future.result()
+            logger.info(
+                "yt-dlp fallback progress: %d/%d done, %d remaining",
+                done_count,
+                total,
+                total - done_count,
+            )
+
+    return results
+
+
+def _get_shorts_max_seconds() -> int:
+    return _get_positive_int_env(SHORTS_MAX_SECONDS_ENV, DEFAULT_SHORTS_MAX_SECONDS)
 
 
 def _write_json_atomic(output_file: str, data: object) -> None:
@@ -134,6 +208,7 @@ def run(
     api_key: str,
     output_file: str,
     allow_empty: bool = False,
+    fallback_to_yt_dlp: bool = False,
     skip_shorts: bool = False,
 ) -> None:
     """Collect chapter entries from the videos in the given channels."""
@@ -159,7 +234,8 @@ def run(
             )
 
         logger.info("Processing video descriptions")
-        video_objects: list[dict[str, object]] = []
+        processed: list[tuple[Video, list[ChapterEntry], bool]] = []
+        fallback_videos: list[Video] = []
 
         for video in videos:
             duration = durations.get(video.video_id)
@@ -179,6 +255,7 @@ def run(
                 video.video_id,
             )
             chapter_entries = _extract_chapter_entries(video)
+            needs_fallback = False
 
             if not chapter_entries:
                 logger.warning(
@@ -186,6 +263,23 @@ def run(
                     video.title,
                     video.video_id,
                 )
+                if fallback_to_yt_dlp:
+                    needs_fallback = True
+                    fallback_videos.append(video)
+
+            processed.append((video, chapter_entries, needs_fallback))
+
+        ytdlp_chapters = _get_ytdlp_chapters(
+            fallback_videos,
+            _get_ytdlp_workers(),
+        )
+
+        video_objects: list[dict[str, object]] = []
+        for video, chapter_entries, needs_fallback in processed:
+            if needs_fallback:
+                chapter_entries = ytdlp_chapters.get(video.video_id, [])
+
+            if not chapter_entries:
                 continue
 
             video_objects.append(

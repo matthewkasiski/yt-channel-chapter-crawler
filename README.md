@@ -11,6 +11,7 @@ Crawl YouTube channel uploads and collect timestamped chapter lines from video d
 
 - Crawl one or more channels by channel ID.
 - Extract chapter lines in `MM:SS` or `HH:MM:SS` form from each video description.
+- Optionally fall back to yt-dlp chapters when a video description has no chapter lines.
 - Optionally skip short videos with `--skip-shorts`.
 - Write one nested, minified JSON dataset: channel -> video -> chapter entry.
 - Retry rate-limited and transient YouTube API failures.
@@ -35,7 +36,7 @@ uv run yt-ccc -c <channel_id> -a <api_key> -o dataset.json
 ## Usage
 
 ```text
-yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-empty] [--skip-shorts] [--version]
+yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-empty] [--fallback-to-yt-dlp] [--skip-shorts] [--version]
 ```
 
 | Option | Description |
@@ -43,6 +44,7 @@ yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-
 | `-c`, `--yt_channel_id` | Channel ID to crawl. Repeat to crawl several channels. Required. |
 | `-a`, `--yt_api_key` | YouTube Data API key. Defaults to the `YT_CRAWL_YT_API_KEY` environment variable. |
 | `-o`, `--output_file` | Output JSON file path. Default: `dataset.json`. |
+| `--fallback-to-yt-dlp` | Use yt-dlp to get chapters for videos with no chapter lines in the description. |
 | `--skip-shorts` | Leave out short videos: videos with a duration of 180 seconds or less, the YouTube Shorts maximum. Set `YT_CRAWL_SHORTS_MAX_SECONDS` to change the limit. |
 | `--version` | Print the version and exit. |
 
@@ -51,12 +53,14 @@ yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-
 | Variable | Description |
 | --- | --- |
 | `YT_CRAWL_YT_API_KEY` | YouTube Data API key. Used when `-a` is omitted. `-a` takes priority. |
+| `YT_CRAWL_YTDLP_WORKERS` | Number of parallel yt-dlp workers when `--fallback-to-yt-dlp` is given. Default: `2`. |
 | `YT_CRAWL_SHORTS_MAX_SECONDS` | Short video duration limit in seconds when `--skip-shorts` is given. Default: `180`. |
 
 ### Behavior notes
 
 - A chapter line starts with a timestamp (`MM:SS` or `HH:MM:SS`) and has text after it. Timestamp-only lines are skipped.
 - Videos with no chapter lines are left out of the dataset.
+- With `--fallback-to-yt-dlp`, videos with no chapter lines in the description use chapters from yt-dlp instead. If yt-dlp fails or finds no chapters, the video is left out.
 - With `--skip-shorts`, videos with a duration at or under the limit (default 180 seconds) are left out of the dataset. Videos with an unknown duration, such as live streams, stay in.
 - When no chapter entries are found, the tool keeps the existing output file and exits with an error. Pass `--allow-empty` to write `[]` instead.
 - The output file is written atomically through a temporary file in the same directory.
@@ -94,7 +98,7 @@ Field order follows the canonical shape in [ADR 0001](docs/adr/0001-nested-datas
 
 ## Limitations and roadmap
 
-- **Auto-generated chapters**: the YouTube Data API does not expose chapters or key moments. Only timestamped lines in video descriptions are collected.
+- **Auto-generated chapters**: the YouTube Data API does not expose chapters or key moments. Without `--fallback-to-yt-dlp`, only timestamped lines in video descriptions are collected. With it, yt-dlp reads the chapters YouTube provides in its player data.
 - **Short videos**: the YouTube Data API has no field that marks a Short. The request to add one, [issue 232112727](https://issuetracker.google.com/issues/232112727), is marked Infeasible. `--skip-shorts` uses the YouTube Shorts maximum of 180 seconds as a workaround, so it can leave out regular videos of 180 seconds or less. A lower `YT_CRAWL_SHORTS_MAX_SECONDS` value can keep Shorts that are longer.
 - **Members-only videos**: the uploads playlist already leaves out members-only videos.
 - **Members-first videos**: the YouTube Data API has no field that marks them today. YouTube [accepted a request](https://issuetracker.google.com/issues/577963602) to add `status.privacyStatus = "membersOnly"` and `status.membersOnlyLevelId` to videos and liveBroadcasts. When those fields become public, add a `--skip-members` flag that reads `part=status`. Members-first videos have no marker after they become public, so skipping them may never be possible.
