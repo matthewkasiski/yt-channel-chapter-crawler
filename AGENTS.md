@@ -12,7 +12,7 @@ Follow these rules for any change in this repository.
 
 ## Setup and checks
 
-- Use Python 3.12 or later. `requests` is the only runtime dependency. Do not add a new dependency for a few lines.
+- Use Python 3.12 or later. `requests` and `yt-dlp` are the runtime dependencies. Do not add a new dependency for a few lines.
 - Install dev tools with `make install-dev`.
 - Run `make test` before you finish.
 - Use `make format` to apply `black`. 

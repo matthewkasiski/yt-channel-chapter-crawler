@@ -185,25 +185,7 @@ def _get_ytdlp_chapters(
 
 
 def _get_shorts_max_seconds() -> int:
-    raw_value = os.getenv(SHORTS_MAX_SECONDS_ENV)
-    if raw_value is None or raw_value.strip() == "":
-        return DEFAULT_SHORTS_MAX_SECONDS
-
-    try:
-        value = int(raw_value)
-    except ValueError:
-        value = 0
-
-    if value < 1:
-        logger.warning(
-            "Ignoring invalid %s value %r; using %d",
-            SHORTS_MAX_SECONDS_ENV,
-            raw_value,
-            DEFAULT_SHORTS_MAX_SECONDS,
-        )
-        return DEFAULT_SHORTS_MAX_SECONDS
-
-    return value
+    return _get_positive_int_env(SHORTS_MAX_SECONDS_ENV, DEFAULT_SHORTS_MAX_SECONDS)
 
 
 def _write_json_atomic(output_file: str, data: object) -> None:
