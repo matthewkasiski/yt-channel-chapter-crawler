@@ -17,6 +17,7 @@ Follow these rules for any change in this repository.
 ## Code rules
 
 - Keep the code human maintainable. Use standard, robust, known industry patterns. Do not invent a new pattern unless you have data that proves it is more efficient, and the user confirms it.
+- Ensure a new branch and pull request (PR) for every change, no matter how small.
 - Write code in the style of the `caveman` skill (`/skill:caveman`): terse, answer first, every technical fact kept. 
 - Keep the dataset shape: channel -> video -> chapter entry. Field order is fixed. See `docs/adr/0001-nested-dataset-shape.md`.
 - Write the output file atomically through a temporary file in the same directory. Do not change this to a direct write.
