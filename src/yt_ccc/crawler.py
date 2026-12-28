@@ -89,10 +89,10 @@ def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
     return chapter_entries
 
 
-def _get_positive_int_env(name: str, default: int) -> int:
-    raw_value = os.getenv(name)
+def _get_shorts_max_seconds() -> int:
+    raw_value = os.getenv(SHORTS_MAX_SECONDS_ENV)
     if raw_value is None or raw_value.strip() == "":
-        return default
+        return DEFAULT_SHORTS_MAX_SECONDS
 
     try:
         value = int(raw_value)
@@ -102,17 +102,13 @@ def _get_positive_int_env(name: str, default: int) -> int:
     if value < 1:
         logger.warning(
             "Ignoring invalid %s value %r; using %d",
-            name,
+            SHORTS_MAX_SECONDS_ENV,
             raw_value,
-            default,
+            DEFAULT_SHORTS_MAX_SECONDS,
         )
-        return default
+        return DEFAULT_SHORTS_MAX_SECONDS
 
     return value
-
-
-def _get_shorts_max_seconds() -> int:
-    return _get_positive_int_env(SHORTS_MAX_SECONDS_ENV, DEFAULT_SHORTS_MAX_SECONDS)
 
 
 def _write_json_atomic(output_file: str, data: object) -> None:

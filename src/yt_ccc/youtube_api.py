@@ -86,9 +86,8 @@ def _parse_duration_seconds(raw_duration: str) -> int | None:
     if match is None:
         return None
     hours, minutes, seconds = match.group("hours", "minutes", "seconds")
-    if hours is None and minutes is None and seconds is None:
-        return None
-    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + int(seconds or 0)
+    total = int(hours or 0) * 3600 + int(minutes or 0) * 60 + int(seconds or 0)
+    return total or None
 
 
 def get_video_durations(api_key: str, video_ids: list[str]) -> dict[str, int | None]:

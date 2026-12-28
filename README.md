@@ -34,7 +34,7 @@ uv run yt-ccc -c <channel_id> -a <api_key> -o dataset.json
 ## Usage
 
 ```text
-yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-empty] [--version]
+yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-empty] [--skip-shorts] [--version]
 ```
 
 | Option | Description |
@@ -42,6 +42,7 @@ yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-
 | `-c`, `--yt_channel_id` | Channel ID to crawl. Repeat to crawl several channels. Required. |
 | `-a`, `--yt_api_key` | YouTube Data API key. Defaults to the `YT_CRAWL_YT_API_KEY` environment variable. |
 | `-o`, `--output_file` | Output JSON file path. Default: `dataset.json`. |
+| `--skip-shorts` | Leave out short videos: videos with a duration of 180 seconds or less. Set `YT_CRAWL_SHORTS_MAX_SECONDS` to change the limit. |
 | `--version` | Print the version and exit. |
 
 ### Environment variables
@@ -49,11 +50,13 @@ yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-
 | Variable | Description |
 | --- | --- |
 | `YT_CRAWL_YT_API_KEY` | YouTube Data API key. Used when `-a` is omitted. `-a` takes priority. |
+| `YT_CRAWL_SHORTS_MAX_SECONDS` | Short video duration limit in seconds when `--skip-shorts` is given. Default: `180`. |
 
 ### Behavior notes
 
 - A chapter line starts with a timestamp (`MM:SS` or `HH:MM:SS`) and has text after it. Timestamp-only lines are skipped.
 - Videos with no chapter lines are left out of the dataset.
+- With `--skip-shorts`, videos with a duration at or under the limit (default 180 seconds) are left out of the dataset. Videos with an unknown duration, such as live streams, stay in.
 - When no chapter entries are found, the tool keeps the existing output file and exits with an error. Pass `--allow-empty` to write `[]` instead.
 - The output file is written atomically through a temporary file in the same directory.
 - On `SIGTERM` or `SIGINT`, the tool stops new work and writes the chapters collected so far. If nothing was collected, the existing output file is unchanged. `SIGKILL` cannot be caught.

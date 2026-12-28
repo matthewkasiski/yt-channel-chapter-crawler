@@ -312,12 +312,16 @@ def test_get_video_durations_parses_iso_durations():
                 "id": "vid5",
                 "contentDetails": {"duration": "PT"},
             },
+            {
+                "id": "vid6",
+                "contentDetails": {"duration": "PT0S"},
+            },
         ]
     }
 
     with patch("yt_ccc.youtube_api._get", return_value=response):
         durations = get_video_durations(
-            "api123", ["vid1", "vid2", "vid3", "vid4", "vid5"]
+            "api123", ["vid1", "vid2", "vid3", "vid4", "vid5", "vid6"]
         )
 
     assert durations == {
@@ -326,6 +330,7 @@ def test_get_video_durations_parses_iso_durations():
         "vid3": 45,
         "vid4": None,
         "vid5": None,
+        "vid6": None,
     }
 
 
