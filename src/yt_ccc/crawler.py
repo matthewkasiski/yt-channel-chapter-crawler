@@ -110,6 +110,7 @@ def run(
 ) -> None:
     """Collect chapter entries from the videos in the given channels."""
     dataset: list[dict[str, object]] = []
+    has_chapter_entries = False
 
     for channel_id in channel_ids:
         logger.info(
@@ -132,6 +133,8 @@ def run(
                 video.video_id,
             )
             chapter_entries = _extract_chapter_entries(video)
+            if chapter_entries:
+                has_chapter_entries = True
 
             if not chapter_entries:
                 logger.warning(
@@ -159,7 +162,7 @@ def run(
                 }
             )
 
-    if not dataset and not allow_empty:
+    if not has_chapter_entries and not allow_empty:
         raise EmptyDatasetError(
             "No chapter entries found; existing output file was not changed. "
             "Pass --allow-empty to write an empty dataset."

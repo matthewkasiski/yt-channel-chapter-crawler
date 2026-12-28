@@ -34,7 +34,7 @@ uv run yt-ccc -c <channel_id> -a <api_key> -o dataset.json
 ## Usage
 
 ```text
-yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-empty] [--version]
+yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-empty] [--keep-videos-without-chapters] [--version]
 ```
 
 | Option | Description |
@@ -42,6 +42,7 @@ yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-
 | `-c`, `--yt_channel_id` | Channel ID to crawl. Repeat to crawl several channels. Required. |
 | `-a`, `--yt_api_key` | YouTube Data API key. Defaults to the `YT_CRAWL_YT_API_KEY` environment variable. |
 | `-o`, `--output_file` | Output JSON file path. Default: `dataset.json`. |
+| `--keep-videos-without-chapters` | Keep videos with no chapter entries, with an empty `chapter_entries` list. |
 | `--version` | Print the version and exit. |
 
 ### Environment variables
@@ -53,8 +54,8 @@ yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-
 ### Behavior notes
 
 - A chapter line starts with a timestamp (`MM:SS` or `HH:MM:SS`) and has text after it. Timestamp-only lines are skipped.
-- Videos with no chapter lines are left out of the dataset.
-- When no chapter entries are found, the tool keeps the existing output file and exits with an error. Pass `--allow-empty` to write `[]` instead.
+- Videos with no chapter lines are left out of the dataset. Pass `--keep-videos-without-chapters` to keep them with their `video_id` and `video_title` and an empty `chapter_entries` list.
+- When no chapter entries are found, the tool keeps the existing output file and exits with an error. Pass `--allow-empty` to write `[]` instead, or to write the kept videos when `--keep-videos-without-chapters` is set.
 - The output file is written atomically through a temporary file in the same directory.
 - On `SIGTERM` or `SIGINT`, the tool stops new work and writes the chapters collected so far. If nothing was collected, the existing output file is unchanged. `SIGKILL` cannot be caught.
 - Releases use UTC date versioning: `YYYY.MM.DD`, with `.1`, `.2`, ... for later releases on the same day.
