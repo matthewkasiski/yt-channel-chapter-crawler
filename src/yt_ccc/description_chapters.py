@@ -5,6 +5,8 @@ from .models import ChapterEntry, Timestamp, Video
 
 logger = logging.getLogger(__name__)
 
+# Timestamp prefix examples: "1:02 intro", "01:02 intro",
+# "01:02:03 main topic", "00:01:02.500 title", "00:01 - intro", "01:02:03".
 TIMESTAMP_PATTERN = re.compile(
     r"^\s*(?P<timestamp>\d+:\d{2}(?::\d{2})?)(?:\.\d+)?(?=\s|$|[-–—|,]|:(?!\d))"
 )
