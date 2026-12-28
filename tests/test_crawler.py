@@ -11,6 +11,7 @@ import pytest
 from yt_ccc.crawler import EmptyDatasetError, run
 from yt_ccc.description_chapters import extract_chapter_entries
 from yt_ccc.models import Channel, ChapterEntry, Timestamp, Video
+from yt_ccc.stop import StopRequested, stop_requested
 
 TEMP_FILE = "out.json.unique.tmp"
 
@@ -638,6 +639,87 @@ def test_run_stops_on_signal_and_writes_collected_chapters(output_mocks):
     assert [video["video_id"] for video in data[0]["videos"]] == ["vid1"]
 
 
+def test_run_stops_ytdlp_fallback_promptly_on_signal(output_mocks):
+    videos = [
+        Video(video_id=f"vid{i}", title=f"Video {i}", description="no timestamps")
+        for i in range(4)
+    ]
+    calls = []
+
+    def fake_get_chapters(video_id):
+        calls.append(video_id)
+        os.kill(os.getpid(), signal.SIGTERM)
+        return [
+            ChapterEntry(
+                video_id=video_id,
+                timestamp=Timestamp(hours=0, minutes=0, seconds=1),
+                text="chapter",
+            )
+        ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=_channel()),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.get_ytdlp_workers", return_value=1),
+        patch(
+            "yt_ccc.ytdlp_chapters.get_chapters_with_ytdlp",
+            side_effect=fake_get_chapters,
+        ),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(["channel123"], "api123", "out.json", fallback_to_yt_dlp=True)
+
+    assert calls == ["vid0"]
+    data = _written_data(output_mocks.file)
+    assert [video["video_id"] for video in data[0]["videos"]] == ["vid0"]
+
+
+def test_run_writes_collected_channels_when_stop_requested_during_api_call(
+    output_mocks,
+):
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch(
+            "yt_ccc.crawler.get_channel",
+            side_effect=[_channel(), StopRequested("stop")],
+        ),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+    ):
+        run(["channel123", "channel456"], "api123", "out.json")
+
+    data = _written_data(output_mocks.file)
+    assert [channel["channel_id"] for channel in data] == ["channel123"]
+
+
+def test_run_second_signal_exits_immediately(output_mocks):
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    def extract_and_signal_twice(video):
+        os.kill(os.getpid(), signal.SIGINT)
+        os.kill(os.getpid(), signal.SIGINT)
+        return extract_chapter_entries(video)
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=_channel()),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch(
+            "yt_ccc.crawler.extract_chapter_entries",
+            side_effect=extract_and_signal_twice,
+        ),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        run(["channel123"], "api123", "out.json")
+
+    output_mocks.file.assert_not_called()
+    output_mocks.replace.assert_not_called()
+    stop_requested.clear()
+
+
 def test_run_keeps_output_unchanged_when_signal_arrives_before_chapters(output_mocks):
     def fetch_and_signal(api_key, playlist_id):
         os.kill(os.getpid(), signal.SIGTERM)
@@ -654,3 +736,4 @@ def test_run_keeps_output_unchanged_when_signal_arrives_before_chapters(output_m
 
     output_mocks.file.assert_not_called()
     output_mocks.replace.assert_not_called()
+    stop_requested.clear()

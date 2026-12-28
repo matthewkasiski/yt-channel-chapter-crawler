@@ -105,6 +105,9 @@ def cli():
     except (YouTubeAPIError, EmptyDatasetError, OSError) as exc:
         logger.error("%s", exc)
         raise SystemExit(1) from exc
+    except KeyboardInterrupt:
+        logger.info("Stopped by user")
+        raise SystemExit(130) from None
 
 
 if __name__ == "__main__":

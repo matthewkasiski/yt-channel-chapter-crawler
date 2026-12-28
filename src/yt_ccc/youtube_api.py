@@ -6,6 +6,7 @@ from email.utils import parsedate_to_datetime
 import requests
 
 from .models import Channel, Video
+from .stop import StopRequested, stop_requested
 
 API_URL = "https://www.googleapis.com/youtube/v3"
 RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -54,13 +55,18 @@ def _get(url, params, api_key):
     headers = {"x-goog-api-key": api_key}
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        if stop_requested.is_set():
+            raise StopRequested("Stop requested during YouTube API request")
         try:
             response = _session.get(url, params=params, headers=headers, timeout=30)
             if (
                 response.status_code in RETRYABLE_STATUS_CODES
                 and attempt < MAX_ATTEMPTS
             ):
-                time.sleep(_retry_delay(response, attempt))
+                if stop_requested.wait(_retry_delay(response, attempt)):
+                    raise StopRequested(
+                        "Stop requested during YouTube API request"
+                    ) from None
                 continue
             response.raise_for_status()
             data = response.json()
@@ -69,7 +75,10 @@ def _get(url, params, api_key):
             return data
         except (requests.ConnectionError, requests.Timeout) as exc:
             if attempt < MAX_ATTEMPTS:
-                time.sleep(RETRY_BACKOFF_SECONDS * attempt)
+                if stop_requested.wait(RETRY_BACKOFF_SECONDS * attempt):
+                    raise StopRequested(
+                        "Stop requested during YouTube API request"
+                    ) from exc
                 continue
             raise YouTubeAPIError(
                 f"YouTube API request failed: {_redact(str(exc), api_key)}"

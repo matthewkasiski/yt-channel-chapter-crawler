@@ -2,7 +2,12 @@
 
 import logging
 import math
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import (
+    FIRST_COMPLETED,
+    ThreadPoolExecutor,
+    as_completed,
+    wait,
+)
 
 import yt_dlp
 
@@ -13,6 +18,7 @@ from .models import (
     Timestamp,
     Video,
 )
+from .stop import stop_requested
 
 logger = logging.getLogger(__name__)
 
@@ -108,19 +114,34 @@ def get_ytdlp_chapters(
     )
 
     results: dict[str, list[ChapterEntry]] = {}
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = {
-            executor.submit(extract_ytdlp_chapter_entries, video): video
-            for video in videos
-        }
-        for done_count, future in enumerate(as_completed(futures), start=1):
+    executor = ThreadPoolExecutor(max_workers=workers)
+    futures = {
+        executor.submit(extract_ytdlp_chapter_entries, video): video for video in videos
+    }
+    pending = set(futures)
+    done_count = 0
+    try:
+        while pending:
+            if stop_requested.is_set():
+                for future in pending:
+                    future.cancel()
+                pending = {future for future in pending if not future.cancelled()}
+                break
+            done, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
+            for future in done:
+                video = futures[future]
+                results[video.video_id] = future.result()
+                done_count += 1
+                logger.info(
+                    "yt-dlp fallback progress: %d/%d done, %d remaining",
+                    done_count,
+                    total,
+                    total - done_count,
+                )
+        for future in as_completed(pending):
             video = futures[future]
             results[video.video_id] = future.result()
-            logger.info(
-                "yt-dlp fallback progress: %d/%d done, %d remaining",
-                done_count,
-                total,
-                total - done_count,
-            )
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
 
     return results

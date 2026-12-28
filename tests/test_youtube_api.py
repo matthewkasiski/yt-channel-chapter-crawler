@@ -6,6 +6,7 @@ import pytest
 import requests
 
 from yt_ccc.models import Channel, Video
+from yt_ccc.stop import StopRequested, stop_requested
 from yt_ccc.youtube_api import (
     MAX_ATTEMPTS,
     MAX_RETRY_DELAY_SECONDS,
@@ -46,7 +47,7 @@ def test_get_channel_raises_when_request_fails():
             "yt_ccc.youtube_api._session.get",
             side_effect=requests.ConnectionError("connection lost"),
         ),
-        patch("yt_ccc.youtube_api.time.sleep"),
+        patch("yt_ccc.youtube_api.stop_requested.wait", return_value=False),
         pytest.raises(YouTubeAPIError, match="YouTube API request failed"),
     ):
         get_channel("api123", "channel123")
@@ -115,13 +116,15 @@ def test_get_channel_retries_connection_error():
             "yt_ccc.youtube_api._session.get",
             side_effect=[requests.ConnectionError("connection lost"), OkResponse()],
         ) as mock_get,
-        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+        patch(
+            "yt_ccc.youtube_api.stop_requested.wait", return_value=False
+        ) as mock_wait,
     ):
         channel = get_channel("api123", "channel123")
 
     assert channel.title == "Example channel"
     assert mock_get.call_count == 2
-    mock_sleep.assert_called_once()
+    mock_wait.assert_called_once()
 
 
 def test_get_channel_retries_server_error():
@@ -157,7 +160,7 @@ def test_get_channel_retries_server_error():
             "yt_ccc.youtube_api._session.get",
             side_effect=[ErrorResponse(), OkResponse()],
         ) as mock_get,
-        patch("yt_ccc.youtube_api.time.sleep"),
+        patch("yt_ccc.youtube_api.stop_requested.wait", return_value=False),
     ):
         channel = get_channel("api123", "channel123")
 
@@ -198,11 +201,13 @@ def test_get_channel_uses_retry_after_header():
             "yt_ccc.youtube_api._session.get",
             side_effect=[ErrorResponse(), OkResponse()],
         ),
-        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+        patch(
+            "yt_ccc.youtube_api.stop_requested.wait", return_value=False
+        ) as mock_wait,
     ):
         get_channel("api123", "channel123")
 
-    mock_sleep.assert_called_once_with(7.0)
+    mock_wait.assert_called_once_with(7.0)
 
 
 def test_get_channel_caps_retry_after_header():
@@ -238,11 +243,13 @@ def test_get_channel_caps_retry_after_header():
             "yt_ccc.youtube_api._session.get",
             side_effect=[ErrorResponse(), OkResponse()],
         ),
-        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+        patch(
+            "yt_ccc.youtube_api.stop_requested.wait", return_value=False
+        ) as mock_wait,
     ):
         get_channel("api123", "channel123")
 
-    mock_sleep.assert_called_once_with(MAX_RETRY_DELAY_SECONDS)
+    mock_wait.assert_called_once_with(MAX_RETRY_DELAY_SECONDS)
 
 
 def test_get_channel_falls_back_when_retry_after_is_not_a_number():
@@ -278,11 +285,46 @@ def test_get_channel_falls_back_when_retry_after_is_not_a_number():
             "yt_ccc.youtube_api._session.get",
             side_effect=[ErrorResponse(), OkResponse()],
         ),
-        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+        patch(
+            "yt_ccc.youtube_api.stop_requested.wait", return_value=False
+        ) as mock_wait,
     ):
         get_channel("api123", "channel123")
 
-    mock_sleep.assert_called_once_with(RETRY_BACKOFF_SECONDS)
+    mock_wait.assert_called_once_with(RETRY_BACKOFF_SECONDS)
+
+
+def test_get_stops_retry_wait_when_stop_requested():
+    class ErrorResponse:
+        status_code = 503
+
+        def __init__(self):
+            self.headers = {}
+
+    with (
+        patch("yt_ccc.youtube_api._session.get", return_value=ErrorResponse()),
+        patch("yt_ccc.youtube_api._retry_delay", return_value=60.0),
+        patch("yt_ccc.youtube_api.stop_requested.wait", return_value=True) as mock_wait,
+        pytest.raises(StopRequested),
+    ):
+        _get("https://example.com", {}, "api123")
+
+    mock_wait.assert_called_once_with(60.0)
+    stop_requested.clear()
+
+
+def test_get_raises_when_stop_already_requested():
+    stop_requested.set()
+    try:
+        with (
+            patch("yt_ccc.youtube_api._session.get") as mock_get,
+            pytest.raises(StopRequested),
+        ):
+            _get("https://example.com", {}, "api123")
+
+        mock_get.assert_not_called()
+    finally:
+        stop_requested.clear()
 
 
 def test_get_channel_raises_after_all_retryable_status_attempts():
@@ -300,13 +342,15 @@ def test_get_channel_raises_after_all_retryable_status_attempts():
             "yt_ccc.youtube_api._session.get",
             return_value=ErrorResponse(),
         ) as mock_get,
-        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+        patch(
+            "yt_ccc.youtube_api.stop_requested.wait", return_value=False
+        ) as mock_wait,
         pytest.raises(YouTubeAPIError, match="YouTube API request failed"),
     ):
         get_channel("api123", "channel123")
 
     assert mock_get.call_count == MAX_ATTEMPTS
-    assert mock_sleep.call_count == MAX_ATTEMPTS - 1
+    assert mock_wait.call_count == MAX_ATTEMPTS - 1
 
 
 def test_get_channel_uses_retry_after_http_date():
@@ -349,11 +393,13 @@ def test_get_channel_uses_retry_after_http_date():
             "yt_ccc.youtube_api.time.time",
             return_value=retry_at.timestamp() - 7,
         ),
-        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+        patch(
+            "yt_ccc.youtube_api.stop_requested.wait", return_value=False
+        ) as mock_wait,
     ):
         get_channel("api123", "channel123")
 
-    mock_sleep.assert_called_once_with(7.0)
+    mock_wait.assert_called_once_with(7.0)
 
 
 def test_get_channel_falls_back_when_retry_after_date_is_in_the_past():
@@ -390,11 +436,13 @@ def test_get_channel_falls_back_when_retry_after_date_is_in_the_past():
             side_effect=[ErrorResponse(), OkResponse()],
         ),
         patch("yt_ccc.youtube_api.time.time", return_value=9999999999),
-        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+        patch(
+            "yt_ccc.youtube_api.stop_requested.wait", return_value=False
+        ) as mock_wait,
     ):
         get_channel("api123", "channel123")
 
-    mock_sleep.assert_called_once_with(0.0)
+    mock_wait.assert_called_once_with(0.0)
 
 
 def test_get_channel_raises_when_channel_is_missing():

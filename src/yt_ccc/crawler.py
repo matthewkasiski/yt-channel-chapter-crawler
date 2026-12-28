@@ -12,6 +12,7 @@ from .config import (
 from .dataset import write_json_atomic
 from .description_chapters import extract_chapter_entries
 from .models import ChapterEntry, Video
+from .stop import StopRequested, stop_requested
 from .youtube_api import get_channel, get_video_durations, get_videos_in_channel
 from .ytdlp_chapters import get_ytdlp_chapters
 
@@ -22,15 +23,16 @@ class EmptyDatasetError(RuntimeError):
     pass
 
 
-_stop_requested = threading.Event()
-
-
 def _request_stop(signum: int, frame: object) -> None:
+    name = signal.Signals(signum).name
+    if stop_requested.is_set():
+        logger.info("Received %s again; exiting now", name)
+        raise KeyboardInterrupt
     logger.info(
         "Received %s; stopping after current work",
-        signal.Signals(signum).name,
+        name,
     )
-    _stop_requested.set()
+    stop_requested.set()
 
 
 @contextmanager
@@ -63,37 +65,41 @@ def run(
     dataset: list[dict[str, object]] = []
     has_chapter_entries = False
 
-    _stop_requested.clear()
+    stop_requested.clear()
     with _stop_handlers():
         for channel_id in channel_ids:
-            if _stop_requested.is_set():
+            if stop_requested.is_set():
                 break
 
-            channel = get_channel(api_key=api_key, channel_id=channel_id)
-            logger.info(
-                "Gathering uploaded videos and live streams for %r (%s)",
-                channel.title,
-                channel_id,
-            )
-            videos = get_videos_in_channel(
-                api_key=api_key,
-                playlist_id=channel.uploads_playlist_id,
-            )
-
-            durations: dict[str, int | None] = {}
-            max_short_seconds = DEFAULT_SHORTS_MAX_SECONDS
-            if skip_shorts:
-                max_short_seconds = get_shorts_max_seconds()
-                durations = get_video_durations(
-                    api_key, [video.video_id for video in videos]
+            try:
+                channel = get_channel(api_key=api_key, channel_id=channel_id)
+                logger.info(
+                    "Gathering uploaded videos and live streams for %r (%s)",
+                    channel.title,
+                    channel_id,
                 )
+                videos = get_videos_in_channel(
+                    api_key=api_key,
+                    playlist_id=channel.uploads_playlist_id,
+                )
+
+                durations: dict[str, int | None] = {}
+                max_short_seconds = DEFAULT_SHORTS_MAX_SECONDS
+                if skip_shorts:
+                    max_short_seconds = get_shorts_max_seconds()
+                    durations = get_video_durations(
+                        api_key, [video.video_id for video in videos]
+                    )
+            except StopRequested:
+                logger.info("Stop requested during API request")
+                break
 
             logger.info("Processing video descriptions")
             processed: list[tuple[Video, list[ChapterEntry], bool]] = []
             fallback_videos: list[Video] = []
 
             for video in videos:
-                if _stop_requested.is_set():
+                if stop_requested.is_set():
                     break
 
                 duration = durations.get(video.video_id)
@@ -127,7 +133,7 @@ def run(
 
                 processed.append((video, chapter_entries, needs_fallback))
 
-            if _stop_requested.is_set():
+            if stop_requested.is_set():
                 fallback_videos = []
 
             ytdlp_chapters = get_ytdlp_chapters(
@@ -164,10 +170,10 @@ def run(
                     }
                 )
 
-            if _stop_requested.is_set():
+            if stop_requested.is_set():
                 break
 
-    if _stop_requested.is_set() and not has_chapter_entries:
+    if stop_requested.is_set() and not has_chapter_entries:
         logger.info(
             "Stop requested before any chapter entries were collected; "
             "existing output file was not changed"
