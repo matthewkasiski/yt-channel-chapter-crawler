@@ -1,132 +1,15 @@
-import contextlib
-import json
 import logging
-import os
-import re
-import tempfile
 
-from .models import ChapterEntry, Timestamp, Video
+from .config import DEFAULT_SHORTS_MAX_SECONDS, get_shorts_max_seconds
+from .dataset import write_json_atomic
+from .description_chapters import extract_chapter_entries
 from .youtube_api import get_channel, get_video_durations, get_videos_in_channel
 
 logger = logging.getLogger(__name__)
 
-SHORTS_MAX_SECONDS_ENV = "YT_CRAWL_SHORTS_MAX_SECONDS"
-DEFAULT_SHORTS_MAX_SECONDS = 180
-
-TIMESTAMP_PATTERN = re.compile(
-    r"^\s*(?P<timestamp>\d+:\d{2}(?::\d{2})?)(?:\.\d+)?(?=\s|$|[-–—|,]|:(?!\d))"
-)
-
 
 class EmptyDatasetError(RuntimeError):
     pass
-
-
-def parse_timestamp(line: str) -> tuple[Timestamp, str] | None:
-    """Parse a timestamped description line.
-
-    Accepts MM:SS and HH:MM:SS prefixes. Returns the parsed timestamp
-    and the remaining description text. Returns None if the line does
-    not begin with a valid timestamp.
-    """
-    match = TIMESTAMP_PATTERN.match(line)
-    if match is None:
-        return None
-
-    raw_timestamp = match.group("timestamp")
-    try:
-        parts = [int(part) for part in raw_timestamp.split(":")]
-    except ValueError:
-        return None
-
-    if len(parts) == 2:
-        minutes, seconds = parts
-        hours, minutes = divmod(minutes, 60)
-    else:
-        hours, minutes, seconds = parts
-
-    try:
-        timestamp = Timestamp(
-            hours=hours,
-            minutes=minutes,
-            seconds=seconds,
-        )
-    except ValueError:
-        return None
-
-    description = line[match.end() :].lstrip(" \t-–—:|,").strip()
-    return timestamp, description
-
-
-def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
-    chapter_entries: list[ChapterEntry] = []
-
-    for line in video.description.splitlines():
-        parsed = parse_timestamp(line)
-        if parsed is None:
-            logger.debug(
-                "Skipped line (no time prefix) in video: %r [%s]: %r",
-                video.title,
-                video.video_id,
-                line,
-            )
-            continue
-
-        timestamp, text = parsed
-        if not text:
-            logger.warning(
-                "Skipping timestamp-only line in video: %r [%s]",
-                video.title,
-                video.video_id,
-            )
-            continue
-
-        chapter_entries.append(
-            ChapterEntry(
-                video_id=video.video_id,
-                timestamp=timestamp,
-                text=text,
-            )
-        )
-
-    return chapter_entries
-
-
-def _get_shorts_max_seconds() -> int:
-    raw_value = os.getenv(SHORTS_MAX_SECONDS_ENV)
-    if raw_value is None or raw_value.strip() == "":
-        return DEFAULT_SHORTS_MAX_SECONDS
-
-    try:
-        value = int(raw_value)
-    except ValueError:
-        value = 0
-
-    if value < 1:
-        logger.warning(
-            "Ignoring invalid %s value %r; using %d",
-            SHORTS_MAX_SECONDS_ENV,
-            raw_value,
-            DEFAULT_SHORTS_MAX_SECONDS,
-        )
-        return DEFAULT_SHORTS_MAX_SECONDS
-
-    return value
-
-
-def _write_json_atomic(output_file: str, data: object) -> None:
-    dataset_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    output_dir = os.path.dirname(os.path.abspath(output_file))
-    prefix = f".{os.path.basename(output_file)}."
-    fd, temp_file = tempfile.mkstemp(dir=output_dir, prefix=prefix, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as dataset_file:
-            dataset_file.write(dataset_json)
-        os.replace(temp_file, output_file)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.remove(temp_file)
-        raise
 
 
 def run(
@@ -153,7 +36,7 @@ def run(
         durations: dict[str, int | None] = {}
         max_short_seconds = DEFAULT_SHORTS_MAX_SECONDS
         if skip_shorts:
-            max_short_seconds = _get_shorts_max_seconds()
+            max_short_seconds = get_shorts_max_seconds()
             durations = get_video_durations(
                 api_key, [video.video_id for video in videos]
             )
@@ -178,7 +61,7 @@ def run(
                 video.title,
                 video.video_id,
             )
-            chapter_entries = _extract_chapter_entries(video)
+            chapter_entries = extract_chapter_entries(video)
 
             if not chapter_entries:
                 logger.warning(
@@ -213,6 +96,6 @@ def run(
 
     logger.info("Serializing data to JSON format")
     logger.info("Writing dataset...")
-    _write_json_atomic(output_file, dataset)
+    write_json_atomic(output_file, dataset)
 
     logger.info("Dataset written to %s", output_file)
