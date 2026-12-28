@@ -102,6 +102,7 @@ def test_cli_passes_allow_empty_flag():
         "dataset.json",
         allow_empty=True,
         fallback_to_yt_dlp=False,
+        skip_shorts=False,
     )
 
 
@@ -136,6 +137,7 @@ def test_cli_passes_skip_shorts_flag():
         "api123",
         "dataset.json",
         allow_empty=False,
+        fallback_to_yt_dlp=False,
         skip_shorts=True,
     )
 

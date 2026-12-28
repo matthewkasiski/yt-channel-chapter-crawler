@@ -7,9 +7,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from .models import ChapterEntry, Timestamp, Video
-from .youtube_api import get_channel, get_videos_in_channel
-from .ytdlp_chapters import get_chapters_with_ytdlp
 from .youtube_api import get_channel, get_video_durations, get_videos_in_channel
+from .ytdlp_chapters import get_chapters_with_ytdlp
 
 logger = logging.getLogger(__name__)
 

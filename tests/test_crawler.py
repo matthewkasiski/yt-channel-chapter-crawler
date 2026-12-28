@@ -6,24 +6,18 @@ from unittest.mock import mock_open, patch
 import pytest
 
 from yt_ccc.crawler import (
+    DEFAULT_SHORTS_MAX_SECONDS,
     DEFAULT_YT_DLP_WORKERS,
+    SHORTS_MAX_SECONDS_ENV,
     YT_DLP_WORKERS_ENV,
     EmptyDatasetError,
+    _get_shorts_max_seconds,
     _get_ytdlp_chapters,
     _get_ytdlp_workers,
     parse_timestamp,
     run,
 )
 from yt_ccc.models import Channel, ChapterEntry, Timestamp, Video
-from yt_ccc.crawler import (
-    DEFAULT_SHORTS_MAX_SECONDS,
-    SHORTS_MAX_SECONDS_ENV,
-    EmptyDatasetError,
-    _get_shorts_max_seconds,
-    parse_timestamp,
-    run,
-)
-from yt_ccc.models import Channel, Timestamp, Video
 
 TEMP_FILE = "out.json.unique.tmp"
 
