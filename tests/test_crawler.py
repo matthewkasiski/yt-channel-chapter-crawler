@@ -62,6 +62,29 @@ def test_run_extracts_timestamped_lines_and_writes_entries():
     ]
 
 
+def test_run_logs_channel_title_and_id():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.logger.info") as mock_info,
+        patch("yt_ccc.dataset.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.dataset.os.fdopen", mock_open()),
+        patch("yt_ccc.dataset.os.replace"),
+    ):
+        run(["channel123"], "api123", "out.json")
+
+    mock_info.assert_any_call(
+        "Gathering uploaded videos and live streams for %r (%s)",
+        "Channel One",
+        "channel123",
+    )
+
+
 def test_run_processes_multiple_channels():
     channel_1 = Channel(title="Channel One", uploads_playlist_id="UPLOADS_1")
     channel_2 = Channel(title="Channel Two", uploads_playlist_id="UPLOADS_2")

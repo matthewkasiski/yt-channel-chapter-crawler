@@ -32,11 +32,12 @@ def run(
     has_chapter_entries = False
 
     for channel_id in channel_ids:
+        channel = get_channel(api_key=api_key, channel_id=channel_id)
         logger.info(
-            "Gathering uploaded videos and live streams for %r",
+            "Gathering uploaded videos and live streams for %r (%s)",
+            channel.title,
             channel_id,
         )
-        channel = get_channel(api_key=api_key, channel_id=channel_id)
         videos = get_videos_in_channel(
             api_key=api_key,
             playlist_id=channel.uploads_playlist_id,
