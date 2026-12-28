@@ -1,12 +1,12 @@
 SHELL := /bin/bash
 
-.PHONY: install install-dev test format lint build clean uninstall coverage
+.PHONY: install install-dev test format lint typecheck build clean uninstall coverage
 
 install:
-	uv sync
+	uv sync --locked
 
 install-dev:
-	uv sync --extra dev
+	uv sync --locked --extra dev
 
 format:
 	uv run black src tests
@@ -15,10 +15,13 @@ lint:
 	uv run black --check src tests
 	uv run ruff check src tests
 
+typecheck:
+	uv run mypy src tests
+
 coverage:
 	uv run pytest --cov=src --cov-report=term-missing --cov-fail-under=80
 
-test: install-dev lint coverage
+test: install-dev lint typecheck coverage
 
 build:
 	uv build

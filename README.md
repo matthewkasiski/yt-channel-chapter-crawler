@@ -24,26 +24,27 @@ Requires Python 3.12 or later and a YouTube Data API key.
 
 ```sh
 pip install yt-ccc
-yt-ccc -c <channel_id> -a <api_key> -o dataset.json
+export YT_CRAWL_YT_API_KEY=<api_key>
+yt-ccc -c <channel_id> -o dataset.json
 ```
 
 Or with `uv`:
 
 ```sh
-uv run yt-ccc -c <channel_id> -a <api_key> -o dataset.json
+export YT_CRAWL_YT_API_KEY=<api_key>
+uv run yt-ccc -c <channel_id> -o dataset.json
 ```
 
 ## Usage
 
 ```text
-yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-empty] [--keep-videos-without-chapters] [--fallback-to-yt-dlp] [--skip-shorts] [--version]
+yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-o OUTPUT_FILE] [--allow-empty] [--keep-videos-without-chapters] [--fallback-to-yt-dlp] [--skip-shorts] [--version]
 ```
 
 | Option | Description |
 | --- | --- |
-| `-c`, `--yt_channel_id` | Channel ID to crawl. Repeat to crawl several channels. Required. |
-| `-a`, `--yt_api_key` | YouTube Data API key. Defaults to the `YT_CRAWL_YT_API_KEY` environment variable. |
-| `-o`, `--output_file` | Output JSON file path. Default: `dataset.json`. |
+| `-c`, `--yt-channel-id` | Channel ID to crawl. Repeat to crawl several channels. Required. The old `--yt_channel_id` form is also accepted. |
+| `-o`, `--output-file` | Output JSON file path. Default: `dataset.json`. The old `--output_file` form is also accepted. |
 | `--keep-videos-without-chapters` | Keep videos with no chapter entries, with an empty `chapter_entries` list. |
 | `--fallback-to-yt-dlp` | Use yt-dlp to get chapters for videos with no chapter lines in the description. |
 | `--skip-shorts` | Leave out short videos: videos with a duration of 180 seconds or less, the YouTube Shorts maximum. Set `YT_CRAWL_SHORTS_MAX_SECONDS` to change the limit. |
@@ -53,8 +54,8 @@ yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-a API_KEY] [-o OUTPUT_FILE] [--allow-
 
 | Variable | Description |
 | --- | --- |
-| `YT_CRAWL_YT_API_KEY` | YouTube Data API key. Used when `-a` is omitted. `-a` takes priority. |
-| `YT_CRAWL_YTDLP_WORKERS` | Number of parallel yt-dlp workers when `--fallback-to-yt-dlp` is given. Default: `2`. |
+| `YT_CRAWL_YT_API_KEY` | YouTube Data API key. Required. The key is read from the environment, not from command-line arguments. |
+| `YT_CRAWL_YTDLP_WORKERS` | Number of parallel yt-dlp workers when `--fallback-to-yt-dlp` is given. Must be from `1` to `8`. Default: `2`. |
 | `YT_CRAWL_SHORTS_MAX_SECONDS` | Short video duration limit in seconds when `--skip-shorts` is given. Default: `180`. |
 
 ### Behavior notes
@@ -114,9 +115,10 @@ Field order follows the canonical shape in [ADR 0001](docs/adr/0001-nested-datas
 
 ```sh
 make install-dev   # install package and dev dependencies
-make test          # format check, lint, and tests with coverage
+make test          # format check, lint, type check, and tests with coverage
 make format        # format code with black
 make lint          # check formatting and lint with ruff
+make typecheck     # type check with mypy
 make build         # build package distributions
 ```
 

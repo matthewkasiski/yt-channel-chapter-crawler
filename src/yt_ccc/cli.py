@@ -2,6 +2,7 @@ import argparse
 import importlib.metadata
 import logging
 import os
+import sys
 
 from .crawler import EmptyDatasetError, run
 from .youtube_api import YouTubeAPIError
@@ -21,7 +22,7 @@ class _VersionAction(argparse.Action):
         super().__init__(option_strings, dest, nargs=0, **kwargs)
 
     def __call__(self, parser, namespace, values, option_string=None):
-        print(_get_version())
+        sys.stdout.write(f"{_get_version()}\n")
         parser.exit()
 
 
@@ -29,21 +30,18 @@ def build_parser():
     parser = argparse.ArgumentParser(description="Generate the dataset for the web app")
     parser.add_argument(
         "-c",
+        "--yt-channel-id",
         "--yt_channel_id",
+        dest="yt_channel_id",
         required=True,
         action="append",
         help="YouTube Channel ID to parse (can be provided multiple times)",
     )
     parser.add_argument(
-        "-a",
-        "--yt_api_key",
-        default=os.getenv("YT_CRAWL_YT_API_KEY"),
-        required=False,
-        help="Google API key; can also be set via YT_CRAWL_YT_API_KEY",
-    )
-    parser.add_argument(
         "-o",
+        "--output-file",
         "--output_file",
+        dest="output_file",
         default="dataset.json",
         help="Output JSON file path",
     )
@@ -60,12 +58,18 @@ def build_parser():
     parser.add_argument(
         "--fallback-to-yt-dlp",
         action="store_true",
-        help="Use yt-dlp to get chapters for videos without chapters in the description",
+        help=(
+            "Use yt-dlp to get chapters for videos without chapters in "
+            "the description"
+        ),
     )
     parser.add_argument(
         "--skip-shorts",
         action="store_true",
-        help="Skip videos with a duration of 180 seconds or less (Shorts); set YT_CRAWL_SHORTS_MAX_SECONDS to change the limit",
+        help=(
+            "Skip videos with a duration of 180 seconds or less (Shorts); "
+            "set YT_CRAWL_SHORTS_MAX_SECONDS to change the limit"
+        ),
     )
     parser.add_argument(
         "--version",
@@ -82,15 +86,16 @@ def cli():
     )
 
     args = build_parser().parse_args()
+    api_key = os.getenv("YT_CRAWL_YT_API_KEY")
 
-    if not args.yt_api_key:
-        logger.error("No API key (-a) provided")
+    if not api_key:
+        logger.error("No API key; set YT_CRAWL_YT_API_KEY")
         raise SystemExit(1)
 
     try:
         run(
             args.yt_channel_id,
-            args.yt_api_key,
+            api_key,
             args.output_file,
             allow_empty=args.allow_empty,
             keep_videos_without_chapters=args.keep_videos_without_chapters,
