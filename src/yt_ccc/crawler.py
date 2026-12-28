@@ -6,9 +6,12 @@ import re
 import tempfile
 
 from .models import ChapterEntry, Timestamp, Video
-from .youtube_api import get_channel, get_videos_in_channel
+from .youtube_api import get_channel, get_video_durations, get_videos_in_channel
 
 logger = logging.getLogger(__name__)
+
+SHORTS_MAX_SECONDS_ENV = "YT_CRAWL_SHORTS_MAX_SECONDS"
+DEFAULT_SHORTS_MAX_SECONDS = 180
 
 TIMESTAMP_PATTERN = re.compile(
     r"^\s*(?P<timestamp>\d+:\d{2}(?::\d{2})?)(?:\.\d+)?(?=\s|$|[-–—|,]|:(?!\d))"
@@ -31,7 +34,10 @@ def parse_timestamp(line: str) -> tuple[Timestamp, str] | None:
         return None
 
     raw_timestamp = match.group("timestamp")
-    parts = [int(part) for part in raw_timestamp.split(":")]
+    try:
+        parts = [int(part) for part in raw_timestamp.split(":")]
+    except ValueError:
+        return None
 
     if len(parts) == 2:
         minutes, seconds = parts
@@ -86,6 +92,28 @@ def _extract_chapter_entries(video: Video) -> list[ChapterEntry]:
     return chapter_entries
 
 
+def _get_shorts_max_seconds() -> int:
+    raw_value = os.getenv(SHORTS_MAX_SECONDS_ENV)
+    if raw_value is None or raw_value.strip() == "":
+        return DEFAULT_SHORTS_MAX_SECONDS
+
+    try:
+        value = int(raw_value)
+    except ValueError:
+        value = 0
+
+    if value < 1:
+        logger.warning(
+            "Ignoring invalid %s value %r; using %d",
+            SHORTS_MAX_SECONDS_ENV,
+            raw_value,
+            DEFAULT_SHORTS_MAX_SECONDS,
+        )
+        return DEFAULT_SHORTS_MAX_SECONDS
+
+    return value
+
+
 def _write_json_atomic(output_file: str, data: object) -> None:
     dataset_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     output_dir = os.path.dirname(os.path.abspath(output_file))
@@ -106,6 +134,7 @@ def run(
     api_key: str,
     output_file: str,
     allow_empty: bool = False,
+    skip_shorts: bool = False,
 ) -> None:
     """Collect chapter entries from the videos in the given channels."""
     dataset: list[dict[str, object]] = []
@@ -121,10 +150,29 @@ def run(
             playlist_id=channel.uploads_playlist_id,
         )
 
+        durations: dict[str, int | None] = {}
+        max_short_seconds = DEFAULT_SHORTS_MAX_SECONDS
+        if skip_shorts:
+            max_short_seconds = _get_shorts_max_seconds()
+            durations = get_video_durations(
+                api_key, [video.video_id for video in videos]
+            )
+
         logger.info("Processing video descriptions")
         video_objects: list[dict[str, object]] = []
 
         for video in videos:
+            duration = durations.get(video.video_id)
+            if duration is not None and duration <= max_short_seconds:
+                logger.info(
+                    "Skipping short video: %r [%s] (%ds <= %ds)",
+                    video.title,
+                    video.video_id,
+                    duration,
+                    max_short_seconds,
+                )
+                continue
+
             logger.info(
                 "Processing video: %r [%s]",
                 video.title,

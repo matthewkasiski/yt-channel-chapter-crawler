@@ -34,6 +34,7 @@ Follow these rules for any change in this repository.
 - Never overwrite an existing dataset with an empty result unless `--allow-empty` is given.
 - Keep the API key out of logs and errors. `_redact` must cover every error message.
 - Add a test for new logic: parsing, retries, file writes, and CLI behavior. Tests are written for desired outcome first, technical last.
+- Add fuzzing or edge-case tests for text and data from outside the tool, such as video descriptions, durations, API items, and environment values. Include empty text, zero, long digit runs, and wrong types. A parser must return a value or a known error, never a raw exception.
 - A human runs a manual or automated integration test to confirm the desired behavior outcome. Unit tests and `make test` do not replace this step.
 
 ## Language

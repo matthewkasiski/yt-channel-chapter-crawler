@@ -31,7 +31,7 @@ A **video** that only channel members can watch. It never becomes public.
 _Avoid_: member-only video, member exclusive, paid video
 
 **Short video**:
-A YouTube video in the Shorts format. YouTube does not label Shorts in its API, so a **video** is treated as a **short video** only by its duration.
+A **video** in the YouTube Shorts format. YouTube does not label Shorts in its API.
 _Avoid_: short, YouTube short, clip
 
 **Timestamp**:
