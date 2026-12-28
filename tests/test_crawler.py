@@ -426,6 +426,155 @@ def test_run_skip_shorts_does_not_fetch_durations_when_disabled():
     mock_durations.assert_not_called()
 
 
+def test_run_keeps_video_without_chapters_when_flag_is_enabled():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="NOHUP", description="no timestamps here"),
+        Video(video_id="vid2", title="Video Two", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.dataset.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.dataset.os.fdopen", mock_open()) as mock_file,
+        patch("yt_ccc.dataset.os.replace"),
+    ):
+        run(
+            ["channel123"],
+            "api123",
+            "out.json",
+            keep_videos_without_chapters=True,
+        )
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+    assert data[0]["videos"] == [
+        {
+            "video_id": "vid1",
+            "video_title": "NOHUP",
+            "chapter_entries": [],
+        },
+        {
+            "video_id": "vid2",
+            "video_title": "Video Two",
+            "chapter_entries": [
+                {
+                    "timestamp": "00:00:01",
+                    "total_seconds": 1,
+                    "text": "intro",
+                    "youtube_url": "https://www.youtube.com/watch?v=vid2&t=1s",
+                }
+            ],
+        },
+    ]
+
+
+def test_run_rejects_only_chapterless_videos_without_allow_empty():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="NOHUP", description="no timestamps here"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.dataset.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.dataset.os.fdopen", mock_open()) as mock_file,
+        patch("yt_ccc.dataset.os.replace") as mock_replace,
+        pytest.raises(EmptyDatasetError),
+    ):
+        run(
+            ["channel123"],
+            "api123",
+            "out.json",
+            keep_videos_without_chapters=True,
+        )
+
+    mock_file.assert_not_called()
+    mock_replace.assert_not_called()
+
+
+def test_run_keeps_only_chapterless_videos_with_flag_and_allow_empty():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="NOHUP", description="no timestamps here"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.dataset.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.dataset.os.fdopen", mock_open()) as mock_file,
+        patch("yt_ccc.dataset.os.replace"),
+    ):
+        run(
+            ["channel123"],
+            "api123",
+            "out.json",
+            allow_empty=True,
+            keep_videos_without_chapters=True,
+        )
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+    assert data == [
+        {
+            "channel_id": "channel123",
+            "channel_title": "Channel One",
+            "videos": [
+                {
+                    "video_id": "vid1",
+                    "video_title": "NOHUP",
+                    "chapter_entries": [],
+                }
+            ],
+        }
+    ]
+
+
+def test_run_keeps_video_when_fallback_finds_no_chapters_and_keep_enabled():
+    channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="no timestamps here"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=channel),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch("yt_ccc.crawler.get_ytdlp_chapters", return_value={"vid1": []}),
+        patch("yt_ccc.config.os.getenv", return_value=None),
+        patch("yt_ccc.dataset.tempfile.mkstemp", return_value=(3, TEMP_FILE)),
+        patch("yt_ccc.dataset.os.fdopen", mock_open()) as mock_file,
+        patch("yt_ccc.dataset.os.replace"),
+        patch("yt_ccc.crawler.logger.warning"),
+    ):
+        run(
+            ["channel123"],
+            "api123",
+            "out.json",
+            allow_empty=True,
+            keep_videos_without_chapters=True,
+            fallback_to_yt_dlp=True,
+        )
+
+    written = "".join(call.args[0] for call in mock_file().write.call_args_list)
+    data = json.loads(written)
+    assert data == [
+        {
+            "channel_id": "channel123",
+            "channel_title": "Channel One",
+            "videos": [
+                {
+                    "video_id": "vid1",
+                    "video_title": "Video One",
+                    "chapter_entries": [],
+                }
+            ],
+        }
+    ]
+
+
 def test_run_omits_channel_when_no_videos_have_chapter_entries():
     channel = Channel(title="Channel One", uploads_playlist_id="UPLOADS")
     videos = [

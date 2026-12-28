@@ -53,6 +53,11 @@ def build_parser():
         help="Write an empty dataset when no chapter entries are found",
     )
     parser.add_argument(
+        "--keep-videos-without-chapters",
+        action="store_true",
+        help="Include videos with no chapter entries and an empty chapter_entries list",
+    )
+    parser.add_argument(
         "--fallback-to-yt-dlp",
         action="store_true",
         help="Use yt-dlp to get chapters for videos without chapters in the description",
@@ -88,6 +93,7 @@ def cli():
             args.yt_api_key,
             args.output_file,
             allow_empty=args.allow_empty,
+            keep_videos_without_chapters=args.keep_videos_without_chapters,
             fallback_to_yt_dlp=args.fallback_to_yt_dlp,
             skip_shorts=args.skip_shorts,
         )

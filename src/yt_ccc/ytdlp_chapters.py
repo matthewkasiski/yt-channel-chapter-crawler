@@ -6,12 +6,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import yt_dlp
 
-from .models import ChapterEntry, Timestamp, Video
+from .models import (
+    SECONDS_PER_HOUR,
+    SECONDS_PER_MINUTE,
+    ChapterEntry,
+    Timestamp,
+    Video,
+)
 
 logger = logging.getLogger(__name__)
-
-SECONDS_PER_HOUR = 3600
-SECONDS_PER_MINUTE = 60
 
 
 def _timestamp_from_seconds(total_seconds: float) -> Timestamp:

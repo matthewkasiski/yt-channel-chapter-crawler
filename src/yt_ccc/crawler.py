@@ -23,11 +23,13 @@ def run(
     api_key: str,
     output_file: str,
     allow_empty: bool = False,
+    keep_videos_without_chapters: bool = False,
     fallback_to_yt_dlp: bool = False,
     skip_shorts: bool = False,
 ) -> None:
     """Collect chapter entries from the videos in the given channels."""
     dataset: list[dict[str, object]] = []
+    has_chapter_entries = False
 
     for channel_id in channel_ids:
         logger.info(
@@ -94,7 +96,9 @@ def run(
             if needs_fallback:
                 chapter_entries = ytdlp_chapters.get(video.video_id, [])
 
-            if not chapter_entries:
+            if chapter_entries:
+                has_chapter_entries = True
+            elif not keep_videos_without_chapters:
                 continue
 
             video_objects.append(
@@ -114,7 +118,7 @@ def run(
                 }
             )
 
-    if not dataset and not allow_empty:
+    if not has_chapter_entries and not allow_empty:
         raise EmptyDatasetError(
             "No chapter entries found; existing output file was not changed. "
             "Pass --allow-empty to write an empty dataset."
