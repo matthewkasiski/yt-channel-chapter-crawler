@@ -2,6 +2,14 @@
 
 Follow these rules for any change in this repository.
 
+## Operating principles
+
+- Verify before you report done. Never claim a test, file path, API, or output you did not see. Read the file, run the command, or say it is unknown.
+- State the plan and the check you will run before non-trivial work.
+- Ask before you proceed only when a request has more than one reasonable reading and the choice changes the result.
+- Touch only what the task needs. Do not do drive-by refactors, formatting, or cleanup.
+- Keep secrets and runtime files out of git: API keys, `.coverage`, `dataset.json`.
+
 ## Setup and checks
 
 - Use Python 3.12 or later. `requests` is the only runtime dependency. Do not add a new dependency for a few lines.
@@ -16,7 +24,9 @@ Follow these rules for any change in this repository.
 
 ## Code rules
 
+- Read the files you touch and their callers before you edit. Match the existing patterns, naming, and layout.
 - Keep the code human maintainable. Use standard, robust, known industry patterns. Do not invent a new pattern unless you have data that proves it is more efficient, and the user confirms it.
+- Clean up orphans from your own change, such as unused imports. Do not delete old dead code unless asked.
 - Ensure a new branch and pull request (PR) for every change, no matter how small.
 - Write code in the style of the `caveman` skill (`/skill:caveman`): terse, answer first, every technical fact kept. 
 - Keep the dataset shape: channel -> video -> chapter entry. Field order is fixed. See `docs/adr/0001-nested-dataset-shape.md`.
@@ -41,3 +51,8 @@ Follow these rules for any change in this repository.
 
 - Run `make test` before you open a pull request.
 - Keep one change per pull request. Do not mix a behavior change with a refactor.
+
+## Maintenance
+
+- Keep this file short and easy to follow. Add a rule only when it stops a real repeat mistake.
+- When the user corrects an approach, make the matching rule stricter. Do not add a vague warning.
