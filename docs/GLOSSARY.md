@@ -22,6 +22,14 @@ _Avoid_: output, results
 A **video** broadcast in real time. Its duration is unknown while it is live, so a **live stream** is never treated as a **short video**.
 _Avoid_: live video, stream
 
+**Members-first video**:
+A **video** that channel members can watch before it becomes public. While it is in early access, only members can watch it, so it is a **members-only video** at that time.
+_Avoid_: early access video, member preview
+
+**Members-only video**:
+A **video** that only channel members can watch. It never becomes public.
+_Avoid_: member-only video, member exclusive, paid video
+
 **Short video**:
 A YouTube video in the Shorts format. YouTube does not label Shorts in its API, so a **video** is treated as a **short video** only by its duration.
 _Avoid_: short, YouTube short, clip
