@@ -127,7 +127,7 @@ CI sets the version in the project files from the UTC release date. Do not edit 
 
 ## Contributing
 
-Open an issue before you start a large change. Run `make test` before you open a pull request.
+Read [AGENTS.md](AGENTS.md) for the rules to follow. Open an issue before you start a large change. Run `make test` before you open a pull request.
 
 ## License
 
