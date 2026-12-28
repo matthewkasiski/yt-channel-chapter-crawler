@@ -1,5 +1,7 @@
 import re
 import time
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 
 import requests
 
@@ -30,10 +32,21 @@ def _retry_delay(response, attempt: int) -> float:
     retry_after = response.headers.get("Retry-After")
     if retry_after:
         try:
-            delay = max(0.0, float(retry_after))
-            return min(delay, MAX_RETRY_DELAY_SECONDS)
+            delay = float(retry_after)
         except ValueError:
             pass
+        else:
+            return min(max(0.0, delay), MAX_RETRY_DELAY_SECONDS)
+
+        try:
+            retry_at = parsedate_to_datetime(retry_after)
+        except (TypeError, ValueError):
+            retry_at = None
+        if retry_at is not None:
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=UTC)
+            delay = retry_at.timestamp() - time.time()
+            return min(max(0.0, delay), MAX_RETRY_DELAY_SECONDS)
     return RETRY_BACKOFF_SECONDS * attempt
 
 
@@ -119,7 +132,8 @@ def get_video_durations(api_key: str, video_ids: list[str]) -> dict[str, int | N
 
 def get_videos_in_channel(api_key: str, playlist_id: str) -> list[Video]:
     output: list[Video] = []
-    next_page_token = None
+    next_page_token: str | None = None
+    seen_page_tokens: set[str] = set()
 
     while True:
         data = {
@@ -157,5 +171,8 @@ def get_videos_in_channel(api_key: str, playlist_id: str) -> list[Video]:
         next_page_token = response.get("nextPageToken")
         if not next_page_token:
             break
+        if next_page_token in seen_page_tokens:
+            raise YouTubeAPIError("YouTube API returned a repeated page token")
+        seen_page_tokens.add(next_page_token)
 
     return output

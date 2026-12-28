@@ -5,6 +5,7 @@ import pytest
 from yt_ccc.config import (
     DEFAULT_SHORTS_MAX_SECONDS,
     DEFAULT_YT_DLP_WORKERS,
+    MAX_YT_DLP_WORKERS,
     SHORTS_MAX_SECONDS_ENV,
     YT_DLP_WORKERS_ENV,
     get_shorts_max_seconds,
@@ -24,7 +25,10 @@ def test_ytdlp_workers_can_be_overridden_by_environment():
     mock_getenv.assert_called_once_with(YT_DLP_WORKERS_ENV)
 
 
-@pytest.mark.parametrize("value", ["", "  ", "0", "-1", "abc", "1.5", "9" * 5000])
+@pytest.mark.parametrize(
+    "value",
+    ["", "  ", "0", "-1", "abc", "1.5", str(MAX_YT_DLP_WORKERS + 1), "9" * 5000],
+)
 def test_ytdlp_workers_falls_back_when_value_is_invalid(value):
     with (
         patch("yt_ccc.config.os.getenv", return_value=value),

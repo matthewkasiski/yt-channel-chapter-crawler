@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+from email.utils import format_datetime
 from unittest.mock import patch
 
 import pytest
@@ -5,6 +7,7 @@ import requests
 
 from yt_ccc.models import Channel, Video
 from yt_ccc.youtube_api import (
+    MAX_ATTEMPTS,
     MAX_RETRY_DELAY_SECONDS,
     RETRY_BACKOFF_SECONDS,
     YouTubeAPIError,
@@ -282,6 +285,118 @@ def test_get_channel_falls_back_when_retry_after_is_not_a_number():
     mock_sleep.assert_called_once_with(RETRY_BACKOFF_SECONDS)
 
 
+def test_get_channel_raises_after_all_retryable_status_attempts():
+    class ErrorResponse:
+        status_code = 503
+
+        def __init__(self):
+            self.headers = {}
+
+        def raise_for_status(self):
+            raise requests.HTTPError("503 Server Error")
+
+    with (
+        patch(
+            "yt_ccc.youtube_api._session.get",
+            return_value=ErrorResponse(),
+        ) as mock_get,
+        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+        pytest.raises(YouTubeAPIError, match="YouTube API request failed"),
+    ):
+        get_channel("api123", "channel123")
+
+    assert mock_get.call_count == MAX_ATTEMPTS
+    assert mock_sleep.call_count == MAX_ATTEMPTS - 1
+
+
+def test_get_channel_uses_retry_after_http_date():
+    retry_at = datetime(2015, 10, 21, 7, 28, 0, tzinfo=UTC)
+    retry_after = format_datetime(retry_at, usegmt=True)
+
+    class ErrorResponse:
+        status_code = 503
+
+        def __init__(self):
+            self.headers = {"Retry-After": retry_after}
+
+        def raise_for_status(self):
+            raise requests.HTTPError("503 Server Error")
+
+    class OkResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "items": [
+                    {
+                        "snippet": {"title": "Example channel"},
+                        "contentDetails": {
+                            "relatedPlaylists": {"uploads": "UPLOADS_PLAYLIST_ID"}
+                        },
+                    }
+                ]
+            }
+
+    with (
+        patch(
+            "yt_ccc.youtube_api._session.get",
+            side_effect=[ErrorResponse(), OkResponse()],
+        ),
+        patch(
+            "yt_ccc.youtube_api.time.time",
+            return_value=retry_at.timestamp() - 7,
+        ),
+        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+    ):
+        get_channel("api123", "channel123")
+
+    mock_sleep.assert_called_once_with(7.0)
+
+
+def test_get_channel_falls_back_when_retry_after_date_is_in_the_past():
+    class ErrorResponse:
+        status_code = 429
+
+        def __init__(self):
+            self.headers = {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}
+
+        def raise_for_status(self):
+            raise requests.HTTPError("429 Too Many Requests")
+
+    class OkResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "items": [
+                    {
+                        "snippet": {"title": "Example channel"},
+                        "contentDetails": {
+                            "relatedPlaylists": {"uploads": "UPLOADS_PLAYLIST_ID"}
+                        },
+                    }
+                ]
+            }
+
+    with (
+        patch(
+            "yt_ccc.youtube_api._session.get",
+            side_effect=[ErrorResponse(), OkResponse()],
+        ),
+        patch("yt_ccc.youtube_api.time.time", return_value=9999999999),
+        patch("yt_ccc.youtube_api.time.sleep") as mock_sleep,
+    ):
+        get_channel("api123", "channel123")
+
+    mock_sleep.assert_called_once_with(0.0)
+
+
 def test_get_channel_raises_when_channel_is_missing():
     with (
         patch("yt_ccc.youtube_api._get", return_value={"items": []}),
@@ -458,6 +573,18 @@ def test_get_videos_in_channel_raises_on_wrong_type_fields(snippet):
         pytest.raises(YouTubeAPIError, match="Could not parse playlist item"),
     ):
         get_videos_in_channel("api123", "UPLOADS_PLAYLIST_ID")
+
+
+def test_get_videos_in_channel_raises_on_repeated_page_token():
+    response = {"items": [], "nextPageToken": "TOKEN"}
+
+    with (
+        patch("yt_ccc.youtube_api._get", return_value=response) as mock_get,
+        pytest.raises(YouTubeAPIError, match="repeated page token"),
+    ):
+        get_videos_in_channel("api123", "UPLOADS_PLAYLIST_ID")
+
+    assert mock_get.call_count == 2
 
 
 def test_get_videos_in_channel_paginates():

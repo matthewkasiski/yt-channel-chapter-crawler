@@ -17,7 +17,7 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 
-def _timestamp_from_seconds(total_seconds: float) -> Timestamp:
+def _timestamp_from_seconds(total_seconds: object) -> Timestamp:
     if isinstance(total_seconds, bool) or not isinstance(total_seconds, (int, float)):
         raise TypeError("start_time must be a number")
     if isinstance(total_seconds, float) and not math.isfinite(total_seconds):
