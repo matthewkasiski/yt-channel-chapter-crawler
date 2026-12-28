@@ -1,3 +1,4 @@
+import re
 import time
 
 import requests
@@ -9,6 +10,10 @@ RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = 1.0
 MAX_RETRY_DELAY_SECONDS = 60
+VIDEOS_PER_BATCH = 50
+DURATION_PATTERN = re.compile(
+    r"^PT(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?$"
+)
 
 _session = requests.Session()
 
@@ -45,7 +50,10 @@ def _get(url, params, api_key):
                 time.sleep(_retry_delay(response, attempt))
                 continue
             response.raise_for_status()
-            return response.json()
+            data = response.json()
+            if not isinstance(data, dict):
+                raise YouTubeAPIError("YouTube API returned unexpected data")
+            return data
         except (requests.ConnectionError, requests.Timeout) as exc:
             if attempt < MAX_ATTEMPTS:
                 time.sleep(RETRY_BACKOFF_SECONDS * attempt)
@@ -67,12 +75,46 @@ def get_channel(api_key: str, channel_id: str) -> Channel:
 
     try:
         item = response["items"][0]
-        return Channel(
-            title=item["snippet"]["title"],
-            uploads_playlist_id=item["contentDetails"]["relatedPlaylists"]["uploads"],
-        )
-    except (KeyError, IndexError) as e:
+        title = item["snippet"]["title"]
+        uploads_playlist_id = item["contentDetails"]["relatedPlaylists"]["uploads"]
+    except (KeyError, IndexError, TypeError) as e:
         raise YouTubeAPIError("Could not resolve channel metadata") from e
+    if not isinstance(title, str) or not isinstance(uploads_playlist_id, str):
+        raise YouTubeAPIError("Could not resolve channel metadata")
+    return Channel(title=title, uploads_playlist_id=uploads_playlist_id)
+
+
+def _parse_duration_seconds(raw_duration: str) -> int | None:
+    """Convert a YouTube ISO 8601 duration to seconds, or None if unknown."""
+    match = DURATION_PATTERN.match(raw_duration)
+    if match is None:
+        return None
+    hours, minutes, seconds = match.group("hours", "minutes", "seconds")
+    total = int(hours or 0) * 3600 + int(minutes or 0) * 60 + int(seconds or 0)
+    return total or None
+
+
+def get_video_durations(api_key: str, video_ids: list[str]) -> dict[str, int | None]:
+    """Return video durations in seconds for the given video ids."""
+    durations: dict[str, int | None] = {}
+
+    for start in range(0, len(video_ids), VIDEOS_PER_BATCH):
+        batch = video_ids[start : start + VIDEOS_PER_BATCH]
+        data = {
+            "id": ",".join(batch),
+            "part": "contentDetails",
+        }
+        response = _get(f"{API_URL}/videos", data, api_key)
+
+        try:
+            for item in response.get("items", []):
+                video_id = item["id"]
+                raw_duration = item["contentDetails"]["duration"]
+                durations[video_id] = _parse_duration_seconds(raw_duration)
+        except (KeyError, TypeError, ValueError) as e:
+            raise YouTubeAPIError("Could not parse video duration") from e
+
+    return durations
 
 
 def get_videos_in_channel(api_key: str, playlist_id: str) -> list[Video]:
@@ -93,14 +135,23 @@ def get_videos_in_channel(api_key: str, playlist_id: str) -> list[Video]:
         try:
             for video in response.get("items", []):
                 snippet = video["snippet"]
+                video_id = snippet["resourceId"]["videoId"]
+                title = snippet.get("title", "")
+                description = snippet.get("description", "")
+                if not (
+                    isinstance(video_id, str)
+                    and isinstance(title, str)
+                    and isinstance(description, str)
+                ):
+                    raise YouTubeAPIError("Could not parse playlist item")
                 output.append(
                     Video(
-                        video_id=snippet["resourceId"]["videoId"],
-                        title=snippet.get("title", ""),
-                        description=snippet.get("description", ""),
+                        video_id=video_id,
+                        title=title,
+                        description=description,
                     )
                 )
-        except (KeyError, TypeError) as e:
+        except (KeyError, TypeError, AttributeError) as e:
             raise YouTubeAPIError("Could not parse playlist item") from e
 
         next_page_token = response.get("nextPageToken")
