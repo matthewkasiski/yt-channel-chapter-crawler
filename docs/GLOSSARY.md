@@ -23,7 +23,7 @@ A **video** broadcast in real time. Its duration is unknown while it is live, so
 _Avoid_: live video, stream
 
 **Short video**:
-A YouTube video in the Shorts format. YouTube does not label Shorts in its API, so a **video** is treated as a **short video** only by its duration.
+A **video** in the YouTube Shorts format. YouTube does not label Shorts in its API.
 _Avoid_: short, YouTube short, clip
 
 **Timestamp**:
