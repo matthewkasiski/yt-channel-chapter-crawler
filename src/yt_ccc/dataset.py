@@ -5,8 +5,12 @@ import tempfile
 from pathlib import Path
 
 
+def serialize_json(data: object) -> str:
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
 def write_json_atomic(output_file: str, data: object) -> None:
-    dataset_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    dataset_json = serialize_json(data)
     output_path = Path(output_file)
     output_dir = output_path.resolve().parent
     prefix = f".{output_path.name}."

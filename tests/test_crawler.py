@@ -8,7 +8,7 @@ from unittest.mock import mock_open, patch
 
 import pytest
 
-from yt_ccc.crawler import EmptyDatasetError, run
+from yt_ccc.crawler import EmptyDatasetError, SmallerDatasetError, run
 from yt_ccc.description_chapters import extract_chapter_entries
 from yt_ccc.models import Channel, ChapterEntry, Timestamp, Video
 from yt_ccc.stop import StopRequested, stop_requested
@@ -714,6 +714,106 @@ def test_run_second_signal_exits_immediately(output_mocks):
         pytest.raises(KeyboardInterrupt),
     ):
         run(["channel123"], "api123", "out.json")
+
+    output_mocks.file.assert_not_called()
+    output_mocks.replace.assert_not_called()
+    stop_requested.clear()
+
+
+def test_run_rejects_smaller_output_and_keeps_existing_file(output_mocks, tmp_path):
+    output_path = tmp_path / "out.json"
+    output_path.write_text("x" * 10000)
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=_channel()),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        pytest.raises(SmallerDatasetError),
+    ):
+        run(["channel123"], "api123", str(output_path))
+
+    output_mocks.file.assert_not_called()
+    output_mocks.replace.assert_not_called()
+    assert output_path.read_text() == "x" * 10000
+
+
+def test_run_writes_larger_output_over_existing_file(output_mocks, tmp_path):
+    output_path = tmp_path / "out.json"
+    output_path.write_text("x")
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=_channel()),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+    ):
+        run(["channel123"], "api123", str(output_path))
+
+    output_mocks.replace.assert_called_once_with(Path(str(output_path)))
+
+
+def test_run_writes_smaller_output_with_allow_smaller_output(output_mocks, tmp_path):
+    output_path = tmp_path / "out.json"
+    output_path.write_text("x" * 10000)
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=_channel()),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+    ):
+        run(
+            ["channel123"],
+            "api123",
+            str(output_path),
+            allow_smaller_output=True,
+        )
+
+    output_mocks.replace.assert_called_once_with(Path(str(output_path)))
+
+
+def test_run_writes_empty_output_over_larger_file_with_allow_empty(
+    output_mocks, tmp_path
+):
+    output_path = tmp_path / "out.json"
+    output_path.write_text("x" * 10000)
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=_channel()),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=[]),
+    ):
+        run(["channel123"], "api123", str(output_path), allow_empty=True)
+
+    assert _written_data(output_mocks.file) == []
+    output_mocks.replace.assert_called_once_with(Path(str(output_path)))
+
+
+def test_run_rejects_smaller_output_on_stop_without_flag(output_mocks, tmp_path):
+    output_path = tmp_path / "out.json"
+    output_path.write_text("x" * 10000)
+    videos = [
+        Video(video_id="vid1", title="Video One", description="00:01 intro"),
+    ]
+
+    def extract_and_signal(video):
+        entries = extract_chapter_entries(video)
+        os.kill(os.getpid(), signal.SIGTERM)
+        return entries
+
+    with (
+        patch("yt_ccc.crawler.get_channel", return_value=_channel()),
+        patch("yt_ccc.crawler.get_videos_in_channel", return_value=videos),
+        patch(
+            "yt_ccc.crawler.extract_chapter_entries",
+            side_effect=extract_and_signal,
+        ),
+        pytest.raises(SmallerDatasetError),
+    ):
+        run(["channel123"], "api123", str(output_path))
 
     output_mocks.file.assert_not_called()
     output_mocks.replace.assert_not_called()
