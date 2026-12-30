@@ -24,14 +24,14 @@ Requires Python 3.12 or later and a YouTube Data API key.
 
 ```sh
 pip install yt-ccc
-export YT_CRAWL_YT_API_KEY=<api_key>
+export YT_CCC_YT_API_KEY=<api_key>
 yt-ccc -c <channel_id> -o dataset.json
 ```
 
 Or with `uv`:
 
 ```sh
-export YT_CRAWL_YT_API_KEY=<api_key>
+export YT_CCC_YT_API_KEY=<api_key>
 uv run yt-ccc -c <channel_id> -o dataset.json
 ```
 
@@ -47,16 +47,18 @@ yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-o OUTPUT_FILE] [--allow-empty] [--kee
 | `-o`, `--output-file` | Output JSON file path. Default: `dataset.json`. The old `--output_file` form is also accepted. |
 | `--keep-videos-without-chapters` | Keep videos with no chapter entries, with an empty `chapter_entries` list. |
 | `--fallback-to-yt-dlp` | Use yt-dlp to get chapters for videos with no chapter lines in the description. |
-| `--skip-shorts` | Leave out short videos: videos with a duration of 180 seconds or less, the YouTube Shorts maximum. Set `YT_CRAWL_SHORTS_MAX_SECONDS` to change the limit. |
+| `--skip-shorts` | Leave out short videos: videos with a duration of 180 seconds or less, the YouTube Shorts maximum. Set `YT_CCC_SHORTS_MAX_SECONDS` to change the limit. |
 | `--version` | Print the version and exit. |
 
 ### Environment variables
 
 | Variable | Description |
 | --- | --- |
-| `YT_CRAWL_YT_API_KEY` | YouTube Data API key. Required. The key is read from the environment, not from command-line arguments. |
-| `YT_CRAWL_YTDLP_WORKERS` | Number of parallel yt-dlp workers when `--fallback-to-yt-dlp` is given. Must be from `1` to `8`. Default: `2`. |
-| `YT_CRAWL_SHORTS_MAX_SECONDS` | Short video duration limit in seconds when `--skip-shorts` is given. Default: `180`. |
+| `YT_CCC_YT_API_KEY` | YouTube Data API key. Required. The key is read from the environment, not from command-line arguments. |
+| `YT_CCC_YTDLP_WORKERS` | Number of parallel yt-dlp workers when `--fallback-to-yt-dlp` is given. Must be from `1` to `8`. Default: `2`. |
+| `YT_CCC_SHORTS_MAX_SECONDS` | Short video duration limit in seconds when `--skip-shorts` is given. Default: `180`. |
+
+The old `YT_CRAWL_*` names are accepted as fallbacks, but log a deprecation warning. Support ends in 2027-H2.
 
 ### Behavior notes
 
@@ -101,7 +103,7 @@ Field order follows the canonical shape in [ADR 0001](docs/adr/0001-nested-datas
 ## Limitations and roadmap
 
 - **Auto-generated chapters**: the YouTube Data API does not expose chapters or key moments. Without `--fallback-to-yt-dlp`, only timestamped lines in video descriptions are collected. With it, yt-dlp reads the chapters YouTube provides in its player data.
-- **Short videos**: the YouTube Data API has no field that marks a Short. The request to add one, [issue 232112727](https://issuetracker.google.com/issues/232112727), is marked Infeasible. `--skip-shorts` uses the YouTube Shorts maximum of 180 seconds as a workaround, so it can leave out regular videos of 180 seconds or less. A lower `YT_CRAWL_SHORTS_MAX_SECONDS` value can keep Shorts that are longer.
+- **Short videos**: the YouTube Data API has no field that marks a Short. The request to add one, [issue 232112727](https://issuetracker.google.com/issues/232112727), is marked Infeasible. `--skip-shorts` uses the YouTube Shorts maximum of 180 seconds as a workaround, so it can leave out regular videos of 180 seconds or less. A lower `YT_CCC_SHORTS_MAX_SECONDS` value can keep Shorts that are longer.
 - **Members-only videos**: the uploads playlist already leaves out members-only videos.
 - **Members-first videos**: the YouTube Data API has no field that marks them today. YouTube [accepted a request](https://issuetracker.google.com/issues/577963602) to add `status.privacyStatus = "membersOnly"` and `status.membersOnlyLevelId` to videos and liveBroadcasts. When those fields become public, add a `--skip-members` flag that reads `part=status`. Members-first videos have no marker after they become public, so skipping them may never be possible.
 

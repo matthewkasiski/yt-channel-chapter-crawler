@@ -1,9 +1,9 @@
 import argparse
 import importlib.metadata
 import logging
-import os
 import sys
 
+from .config import API_KEY_ENV, SHORTS_MAX_SECONDS_ENV, get_api_key
 from .crawler import EmptyDatasetError, run
 from .youtube_api import YouTubeAPIError
 
@@ -68,7 +68,7 @@ def build_parser():
         action="store_true",
         help=(
             "Skip videos with a duration of 180 seconds or less (Shorts); "
-            "set YT_CRAWL_SHORTS_MAX_SECONDS to change the limit"
+            f"set {SHORTS_MAX_SECONDS_ENV} to change the limit"
         ),
     )
     parser.add_argument(
@@ -86,10 +86,10 @@ def cli():
     )
 
     args = build_parser().parse_args()
-    api_key = os.getenv("YT_CRAWL_YT_API_KEY")
+    api_key = get_api_key()
 
     if not api_key:
-        logger.error("No API key; set YT_CRAWL_YT_API_KEY")
+        logger.error("No API key; set %s", API_KEY_ENV)
         raise SystemExit(1)
 
     try:
