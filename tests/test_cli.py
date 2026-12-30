@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from yt_ccc.cli import cli
+from yt_ccc.cli import STARTUP_EVENT, cli
 from yt_ccc.config import API_KEY_ENV, LEGACY_API_KEY_ENV
 from yt_ccc.crawler import EmptyDatasetError
 from yt_ccc.youtube_api import YouTubeAPIError
@@ -220,17 +220,21 @@ def test_cli_prints_unknown_version_when_metadata_is_missing(capsys):
     assert capsys.readouterr().out.strip() == "unknown"
 
 
-def test_cli_does_not_look_up_version_for_normal_commands():
+def test_cli_logs_version_at_startup():
     with (
         patch("yt_ccc.cli.run"),
         patch("yt_ccc.config.os.getenv", return_value="api123"),
-        patch(
-            "yt_ccc.cli.importlib.metadata.version",
-            side_effect=AssertionError("version lookup should be lazy"),
-        ),
+        patch("yt_ccc.cli.importlib.metadata.version", return_value="1.2.3"),
+        patch("yt_ccc.cli.logger.info") as mock_info,
         patch("sys.argv", ["prog", "-c", "channel123"]),
     ):
         cli()
+
+    mock_info.assert_any_call(
+        "yt-ccc version %s",
+        "1.2.3",
+        extra={"event": STARTUP_EVENT, "version": "1.2.3"},
+    )
 
 
 def test_cli_exits_when_youtube_api_fails():
