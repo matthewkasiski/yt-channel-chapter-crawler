@@ -737,7 +737,7 @@ wheels = [
 
 [[package]]
 name = "yt-ccc"
-version = "2026.12.28"
+version = "2026.12.30"
 source = { editable = "." }
 dependencies = [
     { name = "requests" },
