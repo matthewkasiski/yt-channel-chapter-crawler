@@ -23,7 +23,15 @@ jobs:
           echo "pyproject.toml: $PYPROJECT_VERSION"
           echo "apm.yml: $APM_VERSION"
 
+          UV_LOCK_VERSION="$(sed -n '/^name = "yt-ccc"$/{n;s/^version = "\(.*\)"$/\1/p;}' uv.lock | head -n 1)"
+          echo "uv.lock: $UV_LOCK_VERSION"
+
           if [[ -z "$PYPROJECT_VERSION" || "$PYPROJECT_VERSION" != "$APM_VERSION" ]]; then
             echo "Version mismatch. Update pyproject.toml and apm.yml to the same version."
+            exit 1
+          fi
+
+          if [[ "$PYPROJECT_VERSION" != "$UV_LOCK_VERSION" ]]; then
+            echo "Version mismatch. Run 'uv lock' to update uv.lock."
             exit 1
           fi

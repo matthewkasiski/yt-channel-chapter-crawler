@@ -38,6 +38,9 @@ jobs:
           done
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
       - name: Set version in project files
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -47,13 +50,14 @@ jobs:
           sed -i "s/^version = \".*\"/version = \"$VERSION\"/" pyproject.toml
           sed -i "s/^version: .*/version: $VERSION/" apm.yml
           sed -i "s/^apm_version: .*/apm_version: $VERSION/" apm.lock.yaml
-          git add pyproject.toml apm.yml apm.lock.yaml
+          uv lock
+          git add pyproject.toml apm.yml apm.lock.yaml uv.lock
           if ! git diff --cached --quiet; then
             git commit -m "Release v$VERSION"
           fi
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Run tests
+        run: make test
 
       - name: Build release files
         env:
