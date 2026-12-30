@@ -1,5 +1,5 @@
 name: yt-channel-chapter-crawler
-version: 2026.12.28
+version: 2026.12.30
 description: APM project for yt-channel-chapter-crawler
 # Which agent platforms to deploy to.
 # Resolution order: --target flag > this field > 'apm config set target'
