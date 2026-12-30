@@ -4,7 +4,7 @@ import logging
 import sys
 
 from .config import API_KEY_ENV, SHORTS_MAX_SECONDS_ENV, get_api_key
-from .crawler import EmptyDatasetError, run
+from .crawler import EmptyDatasetError, SmallerDatasetError, run
 from .youtube_api import YouTubeAPIError
 
 logger = logging.getLogger(__name__)
@@ -51,6 +51,11 @@ def build_parser():
         "--allow-empty",
         action="store_true",
         help="Write an empty dataset when no chapter entries are found",
+    )
+    parser.add_argument(
+        "--allow-smaller-output",
+        action="store_true",
+        help="Write the output file even when it is smaller than the existing file",
     )
     parser.add_argument(
         "--keep-videos-without-chapters",
@@ -106,11 +111,12 @@ def cli():
             api_key,
             args.output_file,
             allow_empty=args.allow_empty,
+            allow_smaller_output=args.allow_smaller_output,
             keep_videos_without_chapters=args.keep_videos_without_chapters,
             fallback_to_yt_dlp=args.fallback_to_yt_dlp,
             skip_shorts=args.skip_shorts,
         )
-    except (YouTubeAPIError, EmptyDatasetError, OSError) as exc:
+    except (YouTubeAPIError, EmptyDatasetError, SmallerDatasetError, OSError) as exc:
         logger.error("%s", exc)
         raise SystemExit(1) from exc
     except KeyboardInterrupt:

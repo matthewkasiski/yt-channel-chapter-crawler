@@ -16,7 +16,7 @@ Crawl YouTube channel uploads and collect timestamped chapter lines from video d
 - Write one nested, minified JSON dataset: channel -> video -> chapter entry.
 - Retry rate-limited and transient YouTube API failures.
 - Stop safely on `SIGTERM` or `SIGINT` and keep the chapters collected so far.
-- Never overwrite an existing dataset with an empty result unless you ask.
+- Never overwrite an existing dataset with an empty or smaller result unless you ask.
 
 ## Quick start
 
@@ -38,13 +38,21 @@ uv run yt-ccc -c <channel_id> -o dataset.json
 ## Usage
 
 ```text
-yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] [-o OUTPUT_FILE] [--allow-empty] [--keep-videos-without-chapters] [--fallback-to-yt-dlp] [--skip-shorts] [--version]
+yt-ccc -c CHANNEL_ID [-c CHANNEL_ID ...] \
+  [-o OUTPUT_FILE] \
+  [--allow-empty] \
+  [--allow-smaller-output] \
+  [--keep-videos-without-chapters] \
+  [--fallback-to-yt-dlp] \
+  [--skip-shorts] \
+  [--version]
 ```
 
 | Option | Description |
 | --- | --- |
 | `-c`, `--yt-channel-id` | Channel ID to crawl. Repeat to crawl several channels. Required. The old `--yt_channel_id` form is also accepted. |
 | `-o`, `--output-file` | Output JSON file path. Default: `dataset.json`. The old `--output_file` form is also accepted. |
+| `--allow-smaller-output` | Write the output file even when it is smaller than the existing file. |
 | `--keep-videos-without-chapters` | Keep videos with no chapter entries, with an empty `chapter_entries` list. |
 | `--fallback-to-yt-dlp` | Use yt-dlp to get chapters for videos with no chapter lines in the description. |
 | `--skip-shorts` | Leave out short videos: videos with a duration of 180 seconds or less, the YouTube Shorts maximum. Set `YT_CCC_SHORTS_MAX_SECONDS` to change the limit. |
@@ -67,8 +75,9 @@ The old `YT_CRAWL_*` names are accepted as fallbacks, but log a deprecation warn
 - With `--fallback-to-yt-dlp`, videos with no chapter lines in the description use chapters from yt-dlp instead. If yt-dlp fails or finds no chapters, the video is left out unless `--keep-videos-without-chapters` is set.
 - With `--skip-shorts`, videos with a duration at or under the limit (default 180 seconds) are left out of the dataset. Videos with an unknown duration, such as live streams, stay in.
 - When no chapter entries are found, the tool keeps the existing output file and exits with an error. Pass `--allow-empty` to write `[]` instead, or to write the kept videos when `--keep-videos-without-chapters` is set.
+- When the new dataset is smaller than the existing output file, the tool keeps the existing file and exits with an error. Pass `--allow-smaller-output` to write the smaller dataset. `--allow-empty` also allows a smaller output.
 - The output file is written atomically through a temporary file in the same directory.
-- On `SIGTERM` or `SIGINT`, the tool stops new work and writes the chapters collected so far. If nothing was collected, the existing output file is unchanged. `SIGKILL` cannot be caught.
+- On `SIGTERM` or `SIGINT`, the tool stops new work and writes the chapters collected so far. If nothing was collected, the existing output file is unchanged. If the collected dataset is smaller than the existing file, the tool keeps the existing file and exits with an error unless `--allow-smaller-output` is given. `SIGKILL` cannot be caught.
 - Releases use UTC date versioning: `YYYY.MM.DD`, with `.1`, `.2`, ... for later releases on the same day.
 
 ## Dataset format

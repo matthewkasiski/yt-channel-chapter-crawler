@@ -5,7 +5,7 @@ import pytest
 
 from yt_ccc.cli import STARTUP_EVENT, cli
 from yt_ccc.config import API_KEY_ENV, LEGACY_API_KEY_ENV
-from yt_ccc.crawler import EmptyDatasetError
+from yt_ccc.crawler import EmptyDatasetError, SmallerDatasetError
 from yt_ccc.youtube_api import YouTubeAPIError
 
 
@@ -28,6 +28,7 @@ def test_cli_accepts_multiple_channel_ids():
         keep_videos_without_chapters=False,
         fallback_to_yt_dlp=False,
         skip_shorts=False,
+        allow_smaller_output=False,
     )
 
 
@@ -56,6 +57,7 @@ def test_cli_uses_environment_api_key_and_kebab_flags():
         keep_videos_without_chapters=False,
         fallback_to_yt_dlp=False,
         skip_shorts=False,
+        allow_smaller_output=False,
     )
 
 
@@ -98,6 +100,7 @@ def test_cli_still_accepts_legacy_underscore_flags():
         keep_videos_without_chapters=False,
         fallback_to_yt_dlp=False,
         skip_shorts=False,
+        allow_smaller_output=False,
     )
 
 
@@ -130,6 +133,7 @@ def test_cli_passes_allow_empty_flag():
         keep_videos_without_chapters=False,
         fallback_to_yt_dlp=False,
         skip_shorts=False,
+        allow_smaller_output=False,
     )
 
 
@@ -149,6 +153,7 @@ def test_cli_passes_fallback_to_yt_dlp_flag():
         keep_videos_without_chapters=False,
         fallback_to_yt_dlp=True,
         skip_shorts=False,
+        allow_smaller_output=False,
     )
 
 
@@ -168,7 +173,43 @@ def test_cli_passes_skip_shorts_flag():
         keep_videos_without_chapters=False,
         fallback_to_yt_dlp=False,
         skip_shorts=True,
+        allow_smaller_output=False,
     )
+
+
+def test_cli_passes_allow_smaller_output_flag():
+    with (
+        patch("yt_ccc.cli.run") as mock_run,
+        patch("yt_ccc.config.os.getenv", return_value="api123"),
+        patch("sys.argv", ["prog", "-c", "channel123", "--allow-smaller-output"]),
+    ):
+        cli()
+
+    mock_run.assert_called_once_with(
+        ["channel123"],
+        "api123",
+        "dataset.json",
+        allow_empty=False,
+        keep_videos_without_chapters=False,
+        fallback_to_yt_dlp=False,
+        skip_shorts=False,
+        allow_smaller_output=True,
+    )
+
+
+def test_cli_exits_when_output_is_smaller():
+    with (
+        patch(
+            "yt_ccc.cli.run",
+            side_effect=SmallerDatasetError("smaller"),
+        ),
+        patch("yt_ccc.config.os.getenv", return_value="api123"),
+        patch("sys.argv", ["prog", "-c", "channel123"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        cli()
+
+    assert exc.value.code == 1
 
 
 def test_cli_passes_keep_videos_without_chapters_flag():
@@ -190,6 +231,7 @@ def test_cli_passes_keep_videos_without_chapters_flag():
         keep_videos_without_chapters=True,
         fallback_to_yt_dlp=False,
         skip_shorts=False,
+        allow_smaller_output=False,
     )
 
 

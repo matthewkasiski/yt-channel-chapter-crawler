@@ -3,13 +3,14 @@ import signal
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from .config import (
     DEFAULT_SHORTS_MAX_SECONDS,
     get_shorts_max_seconds,
     get_ytdlp_workers,
 )
-from .dataset import write_json_atomic
+from .dataset import serialize_json, write_json_atomic
 from .description_chapters import extract_chapter_entries
 from .models import ChapterEntry, Video
 from .stop import StopRequested, stop_requested
@@ -20,6 +21,10 @@ logger = logging.getLogger(__name__)
 
 
 class EmptyDatasetError(RuntimeError):
+    pass
+
+
+class SmallerDatasetError(RuntimeError):
     pass
 
 
@@ -57,6 +62,7 @@ def run(
     api_key: str,
     output_file: str,
     allow_empty: bool = False,
+    allow_smaller_output: bool = False,
     keep_videos_without_chapters: bool = False,
     fallback_to_yt_dlp: bool = False,
     skip_shorts: bool = False,
@@ -185,6 +191,18 @@ def run(
             "No chapter entries found; existing output file was not changed. "
             "Pass --allow-empty to write an empty dataset."
         )
+
+    if not allow_smaller_output and not allow_empty:
+        output_path = Path(output_file)
+        if output_path.is_file():
+            existing_size = output_path.stat().st_size
+            new_size = len(serialize_json(dataset).encode("utf-8"))
+            if new_size < existing_size:
+                raise SmallerDatasetError(
+                    f"New dataset is smaller than existing output file "
+                    f"({new_size} < {existing_size} bytes); existing output file "
+                    "was not changed. Pass --allow-smaller-output to write it."
+                )
 
     logger.info("Serializing data to JSON format")
     logger.info("Writing dataset...")
