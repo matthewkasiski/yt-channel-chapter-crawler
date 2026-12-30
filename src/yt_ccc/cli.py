@@ -9,6 +9,8 @@ from .youtube_api import YouTubeAPIError
 
 logger = logging.getLogger(__name__)
 
+STARTUP_EVENT = "yt-ccc.startup"
+
 
 def _get_version() -> str:
     try:
@@ -86,6 +88,12 @@ def cli():
     )
 
     args = build_parser().parse_args()
+    version = _get_version()
+    logger.info(
+        "yt-ccc version %s",
+        version,
+        extra={"event": STARTUP_EVENT, "version": version},
+    )
     api_key = get_api_key()
 
     if not api_key:
