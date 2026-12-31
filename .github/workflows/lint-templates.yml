@@ -1,0 +1,48 @@
+---
+name: "Lint Issue Templates & Workflows"
+
+on:
+  push:
+    branches:
+      - "main"
+    paths:
+      - ".github/ISSUE_TEMPLATE/*.y*ml"
+      - ".github/workflows/*.y*ml"
+      - ".github/linters/.yaml-lint.yml"
+      - ".github/linters/.prettierrc.yml"
+  pull_request:
+    paths:
+      - ".github/ISSUE_TEMPLATE/*.y*ml"
+      - ".github/workflows/*.y*ml"
+      - ".github/linters/.yaml-lint.yml"
+      - ".github/linters/.prettierrc.yml"
+
+permissions:
+  contents: "read"
+
+jobs:
+  super-linter:
+    name: "Lint GitHub Issue Templates & Workflows"
+    runs-on: "ubuntu-latest"
+    container:
+      image: "ghcr.io/super-linter/super-linter:slim-v9"
+    steps:
+      - name: "Checkout code"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: "Run Super-Linter"
+        env:
+          RUN_LOCAL: true
+          USE_FIND_ALGORITHM: true
+          DEFAULT_WORKSPACE: ${{ github.workspace }}
+          LINTER_RULES_PATH: ".github/linters"
+          YAML_CONFIG_FILE: ".yaml-lint.yml"
+          PRETTIER_COMMAND_OPTIONS: "--config .github/linters/.prettierrc.yml"
+          FILTER_REGEX_INCLUDE: ".*\\.github/(ISSUE_TEMPLATE|workflows)/.*\\.ya?ml$"
+          VALIDATE_YAML: true
+          VALIDATE_YAML_PRETTIER: true
+          VALIDATE_GITHUB_ACTIONS: true
+          LOG_LEVEL: "NOTICE"
+        run: "/action/lib/linter.sh"
