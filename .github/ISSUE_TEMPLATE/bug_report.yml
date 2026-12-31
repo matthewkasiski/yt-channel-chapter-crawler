@@ -1,0 +1,67 @@
+---
+name: "Bug Report"
+description: "Report a YouTube parsing issue, rate-limit error, or crash"
+title: "[Bug]: "
+labels:
+  - "bug"
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: "What happened?"
+      description: "Briefly describe the bug."
+    validations:
+      required: true
+
+  - type: input
+    id: target_url
+    attributes:
+      label: "YouTube Channel ID or Video URL"
+      description: "The exact channel ID or video URL that caused the issue."
+      placeholder: "UC... or https://www.youtube.com/watch?v=..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: "Command or Arguments Used"
+      description: "Paste the exact command you ran (strip any API keys or cookies)."
+      placeholder: "uv run yt-ccc -c <channel_id> -o dataset.json"
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Error Output / Traceback"
+      description: "Paste the full console output."
+      render: shell
+    validations:
+      required: true
+
+  - type: dropdown
+    id: python_version
+    attributes:
+      label: "Python Version"
+      options:
+        - "3.12"
+        - "3.13"
+        - "3.14"
+        - "3.15"
+        - "Other / Unsupported"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: "Operating System"
+      options:
+        - "Linux"
+        - "macOS"
+        - "Windows"
+        - "Docker / Container"
+    validations:
+      required: true

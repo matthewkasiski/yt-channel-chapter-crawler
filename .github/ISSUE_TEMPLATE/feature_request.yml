@@ -1,0 +1,40 @@
+---
+name: "Feature Request"
+description: "Suggest a new dataset format, filter, or crawler capability"
+title: "[Feature]: "
+labels:
+  - "enhancement"
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What problem does this solve?"
+      description: "Describe what you are trying to extract or automate that the crawler currently doesn't support."
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: "Proposed Solution"
+      description: "Explain how you envision this working (e.g., new CLI flag, dataset field, or filter)."
+    validations:
+      required: true
+
+  - type: textarea
+    id: example
+    attributes:
+      label: "Example CLI Usage or Dataset (Optional)"
+      description: "Show what the desired CLI flag or exported data structure would look like."
+      render: shell
+
+  - type: dropdown
+    id: impact
+    attributes:
+      label: "Impact Level"
+      options:
+        - "Nice to have"
+        - "Improves regular workflow"
+        - "Blocking my use case"
+    validations:
+      required: true
