@@ -7,12 +7,14 @@ on:
       - "main"
     paths:
       - ".github/ISSUE_TEMPLATE/*.y*ml"
+      - ".github/VULNERABILITY_REPORT.y*ml"
       - ".github/workflows/*.y*ml"
       - ".github/linters/.yaml-lint.yml"
       - ".github/linters/.prettierrc.yml"
   pull_request:
     paths:
       - ".github/ISSUE_TEMPLATE/*.y*ml"
+      - ".github/VULNERABILITY_REPORT.y*ml"
       - ".github/workflows/*.y*ml"
       - ".github/linters/.yaml-lint.yml"
       - ".github/linters/.prettierrc.yml"
@@ -40,7 +42,7 @@ jobs:
           LINTER_RULES_PATH: ".github/linters"
           YAML_CONFIG_FILE: ".yaml-lint.yml"
           PRETTIER_COMMAND_OPTIONS: "--config .github/linters/.prettierrc.yml"
-          FILTER_REGEX_INCLUDE: ".*\\.github/(ISSUE_TEMPLATE|workflows)/.*\\.ya?ml$"
+          FILTER_REGEX_INCLUDE: ".*\\.github/(ISSUE_TEMPLATE|workflows)/.*\\.ya?ml$|.*\\.github/VULNERABILITY_REPORT\\.ya?ml$"
           VALIDATE_YAML: true
           VALIDATE_YAML_PRETTIER: true
           VALIDATE_GITHUB_ACTIONS: true
